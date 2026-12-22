@@ -7,7 +7,8 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private let metrics = Metrics()
     private let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
     private let login = NSMenuItem(title: "登入時開啟", action: #selector(toggleLogin), keyEquivalent: "")
-    private var timer: Timer?
+    private var timer: DispatchSourceTimer?
+    private var schedule = SamplingSchedule()
     private var previousCPU: Int?
     private var previousRAM: Int?
     private var thermal = ProcessInfo.processInfo.thermalState
@@ -58,7 +59,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     @objc private func pause() {
-        timer?.invalidate()
+        timer?.cancel()
         timer = nil
         metrics.reset()
     }
@@ -66,13 +67,13 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
     @objc private func resume() {
         guard timer == nil else { return }
         thermal = ProcessInfo.processInfo.thermalState
-        sample()
-        let timer = Timer(timeInterval: 5, target: self, selector: #selector(sample), userInfo: nil, repeats: true)
-        // Establish the first CPU delta quickly, then coalesce periodic wakeups.
-        timer.fireDate = Date(timeIntervalSinceNow: 1)
-        timer.tolerance = 0.75
-        RunLoop.main.add(timer, forMode: .common)
-        self.timer = timer
+        previousCPU = nil
+        schedule = SamplingSchedule()
+        let source = DispatchSource.makeTimerSource(queue: .main)
+        source.setEventHandler { [weak self] in self?.sample() }
+        timer = source
+        sample(initial: true)
+        source.activate()
     }
 
     @objc nonisolated private func thermalChanged() {
@@ -89,9 +90,13 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         return (value < 10 ? "  " : value < 100 ? " " : "") + String(value) + "%"
     }
 
-    @objc private func sample() {
-        let cpu = metrics.cpu(), ram = metrics.ram()
-        guard timer == nil || cpu != previousCPU || ram != previousRAM else { return }
+    private func sample(initial: Bool = false) {
+        guard let timer else { return }
+        let due = schedule.due()
+        timer.schedule(deadline: schedule.deadline, leeway: .milliseconds(150))
+        let cpu = due.cpu ? (metrics.cpu() ?? previousCPU) : previousCPU
+        let ram = due.ram ? metrics.ram() : previousRAM
+        guard initial || cpu != previousCPU || ram != previousRAM else { return }
         previousCPU = cpu
         previousRAM = ram
         render()
