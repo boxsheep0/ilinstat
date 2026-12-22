@@ -33,3 +33,14 @@ import Testing
     #expect(next.cpu && !next.ram)
     #expect(schedule.deadline == start + .seconds(15))
 }
+
+@Test func dashboardWarmupHandlesEarlyTimer() {
+    let start = DispatchTime.now() + .milliseconds(650)
+    var schedule = SamplingSchedule(start: start)
+    let early = schedule.due(at: start - .milliseconds(1))
+    #expect(!early.cpu && !early.ram)
+    #expect(schedule.deadline == start)
+    let first = schedule.due(at: start)
+    #expect(first.cpu && first.ram)
+    #expect(schedule.deadline == start + .seconds(2))
+}

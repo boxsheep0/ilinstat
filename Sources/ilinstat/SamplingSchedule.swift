@@ -11,6 +11,7 @@ struct SamplingSchedule {
     var deadline: DispatchTime { start + .seconds(min(nextCPU, nextRAM)) }
 
     mutating func due(at now: DispatchTime = .now()) -> (cpu: Bool, ram: Bool) {
+        guard now >= start else { return (false, false) }
         let elapsed = Int((now.uptimeNanoseconds - start.uptimeNanoseconds) / 1_000_000_000)
         let cpu = elapsed >= nextCPU
         let ram = elapsed >= nextRAM
