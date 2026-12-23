@@ -9,16 +9,14 @@ private actor ProcessReader {
     }
 }
 
-final class DashboardPanel: NSPanel {
-    private let reader = ProcessReader()
-    private var sampling: Task<Void, Never>?
-    private let dashboard: DashboardView
+class MenuBarPanel: NSPanel {
+    let body: NSView
 
     override var canBecomeKey: Bool { true }
 
-    init(anchor: NSRect, screen: NSScreen, options: NSMenu) {
-        dashboard = DashboardView(options: options)
-        let frame = Self.placement(anchor: anchor, visible: screen.visibleFrame, size: dashboard.frame.size)
+    init(anchor: NSRect, screen: NSScreen, body: NSView) {
+        self.body = body
+        let frame = Self.placement(anchor: anchor, visible: screen.visibleFrame, size: body.frame.size)
         super.init(contentRect: frame, styleMask: [.borderless, .nonactivatingPanel],
                    backing: .buffered, defer: false)
         title = "ilinstat"
@@ -31,16 +29,16 @@ final class DashboardPanel: NSPanel {
         collectionBehavior = [.transient, .moveToActiveSpace, .fullScreenAuxiliary]
 
         let content: NSView
-        if dashboard.frame.height > frame.height {
+        if body.frame.height > frame.height {
             let scroll = NSScrollView(frame: NSRect(origin: .zero, size: frame.size))
             scroll.drawsBackground = false
             scroll.hasVerticalScroller = true
             scroll.scrollerStyle = .overlay
             scroll.autohidesScrollers = true
-            scroll.documentView = dashboard
+            scroll.documentView = body
             content = scroll
         } else {
-            content = dashboard
+            content = body
         }
 
         if #available(macOS 26.0, *) {
@@ -69,6 +67,25 @@ final class DashboardPanel: NSPanel {
         return NSRect(x: x.rounded(), y: top - height, width: size.width, height: height)
     }
 
+    override func cancelOperation(_ sender: Any?) { close() }
+
+    override func resignKey() {
+        super.resignKey()
+        if isVisible { close() }
+    }
+}
+
+final class DashboardPanel: MenuBarPanel {
+    private let reader = ProcessReader()
+    private var sampling: Task<Void, Never>?
+    private let dashboard: DashboardView
+
+    init(anchor: NSRect, screen: NSScreen, options: NSMenu, language: AppLanguage,
+         onSettings: @escaping () -> Void) {
+        dashboard = DashboardView(options: options, language: language, onSettings: onSettings)
+        super.init(anchor: anchor, screen: screen, body: dashboard)
+    }
+
     func update(cpu: CPUUsage?, ram: MemoryUsage?) {
         dashboard.update(cpu: cpu, ram: ram)
     }
@@ -85,12 +102,5 @@ final class DashboardPanel: NSPanel {
     func stopSampling() {
         sampling?.cancel()
         sampling = nil
-    }
-
-    override func cancelOperation(_ sender: Any?) { close() }
-
-    override func resignKey() {
-        super.resignKey()
-        if isVisible { close() }
     }
 }

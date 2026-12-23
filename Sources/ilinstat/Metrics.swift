@@ -74,15 +74,3 @@ final class Metrics {
                            compressed: UInt64(vm.compressor_page_count) * pageSize, total: total)
     }
 }
-
-extension ProcessInfo.ThermalState {
-    var label: String {
-        switch self {
-        case .nominal: "正常"
-        case .fair: "微熱"
-        case .serious: "高熱"
-        case .critical: "過熱"
-        @unknown default: "未知"
-        }
-    }
-}

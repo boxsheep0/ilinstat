@@ -1,0 +1,86 @@
+import Foundation
+
+enum AppLanguage: String, CaseIterable, Sendable {
+    case system, english, traditional, simplified
+
+    func resolved(preferred: [String] = Locale.preferredLanguages) -> AppLanguage {
+        guard self == .system else { return self }
+        for identifier in preferred {
+            let parts = Locale.Language.Components(identifier: identifier)
+            switch parts.languageCode?.identifier {
+            case "en": return .english
+            case "zh":
+                // A user's explicit writing system takes precedence over their region.
+                switch parts.script?.identifier {
+                case "Hant": return .traditional
+                case "Hans": return .simplified
+                default:
+                    switch parts.region?.identifier {
+                    case "TW", "HK", "MO": return .traditional
+                    default: return .simplified
+                    }
+                }
+            default: continue
+            }
+        }
+        return .english
+    }
+
+    private func text(_ english: String, _ traditional: String, _ simplified: String) -> String {
+        switch self {
+        case .system: resolved().text(english, traditional, simplified)
+        case .english: english
+        case .traditional: traditional
+        case .simplified: simplified
+        }
+    }
+
+    var cpuLabels: [String] {
+        [text("User", "使用者", "用户"), text("System", "系統", "系统"), text("Idle", "閒置", "空闲")]
+    }
+
+    var ramLabels: [String] {
+        [text("App", "App", "应用"), text("Wired", "鎖定", "锁定"), text("Compressed", "壓縮", "压缩")]
+    }
+
+    var thermalTitle: String { text("Thermal", "熱況", "热况") }
+
+    func thermalLabel(_ state: ProcessInfo.ThermalState) -> String {
+        switch state {
+        case .nominal: text("Normal", "正常", "正常")
+        case .fair: text("Warm", "微熱", "微热")
+        case .serious: text("Hot", "高熱", "高热")
+        case .critical: text("Critical", "過熱", "过热")
+        @unknown default: text("Unknown", "未知", "未知")
+        }
+    }
+
+    var login: String { text("Open at Login", "登入時開啟", "登录时打开") }
+    var quit: String { text("Quit ilinstat", "結束 ilinstat", "退出 ilinstat") }
+    var settings: String { text("Settings", "設定", "设置") }
+    var language: String { text("Language", "語言", "语言") }
+    var followSystem: String { text("System Default", "跟隨系統", "跟随系统") }
+    var intervals: String { text("Update intervals", "更新間隔", "更新间隔") }
+    var processes: String { text("Top processes", "程序排行", "进程排行") }
+    var done: String { text("Done", "完成", "完成") }
+    var options: String { text("Options", "選項", "选项") }
+    var activityMonitor: String { text("Activity Monitor", "活動監視器", "活动监视器") }
+    var sampling: String { text("Sampling…", "取樣中…", "采样中…") }
+    var noProcesses: String { text("No process data", "暫無程序資料", "暂无进程数据") }
+    var readableOnly: String {
+        text("Only accessible processes are listed", "只列出可讀取的程序", "仅列出可读取的进程")
+    }
+
+    func seconds(_ value: Int) -> String {
+        text(value == 1 ? "1 second" : "\(value) seconds", "\(value) 秒", "\(value) 秒")
+    }
+
+    func name(of choice: AppLanguage) -> String {
+        switch choice {
+        case .system: followSystem
+        case .english: "English"
+        case .traditional: "繁體中文"
+        case .simplified: "简体中文"
+        }
+    }
+}

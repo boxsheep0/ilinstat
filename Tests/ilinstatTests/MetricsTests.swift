@@ -36,18 +36,19 @@ import Testing
     #expect(Metrics.memoryUsage(vm, total: 100 * page, pageSize: page)?.percent == 18)
 }
 
-@Test func thermalLabels() {
-    let states: [ProcessInfo.ThermalState] = [.nominal, .fair, .serious, .critical]
-    #expect(states.map(\.label) == ["正常", "微熱", "高熱", "過熱"])
-}
-
 @Test func liveReadingsAndReset() async throws {
     let metrics = Metrics()
     #expect(metrics.cpu() == nil)
     let ram = try #require(metrics.ram()).percent
-    try await Task.sleep(for: .milliseconds(350))
-    let cpu = try #require(metrics.cpu()).percent
-    print("Live sample: CPU \(cpu)%, RAM \(ram)%, \(ProcessInfo.processInfo.thermalState.label)")
+    // Mach may return the same cached counters to consecutive callers.
+    var reading: CPUUsage?
+    for _ in 0..<10 {
+        try await Task.sleep(for: .milliseconds(200))
+        reading = metrics.cpu()
+        if reading != nil { break }
+    }
+    let cpu = try #require(reading).percent
+    print("Live sample: CPU \(cpu)%, RAM \(ram)%, \(AppLanguage.english.thermalLabel(ProcessInfo.processInfo.thermalState))")
     #expect((0...100).contains(cpu) && (1...100).contains(ram))
     metrics.reset()
     #expect(metrics.cpu() == nil)

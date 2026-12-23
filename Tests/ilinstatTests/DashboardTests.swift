@@ -37,7 +37,7 @@ import Testing
 @MainActor
 @Test func dashboardRowsAndWarmup() {
     _ = NSApplication.shared
-    let dashboard = DashboardView(options: NSMenu())
+    let dashboard = DashboardView(options: NSMenu(), language: .traditional, onSettings: {})
     func fields(_ view: NSView) -> [NSTextField] {
         if view.isHidden { return [] }
         if let label = view as? NSTextField { return [label] }
@@ -66,4 +66,32 @@ import Testing
     let empty = fields(dashboard).map(\.stringValue)
     #expect(!empty.contains("Python") && !empty.contains("Helper"))
     #expect(empty.filter { $0 == "暫無程序資料" }.count == 2)
+}
+
+@MainActor
+@Test func localizedDashboardFits() throws {
+    _ = NSApplication.shared
+    for language in [AppLanguage.english, .traditional, .simplified] {
+        var opened = false
+        let view = DashboardView(options: NSMenu(), language: language) { opened = true }
+        let buttons = view.subviews.compactMap { $0 as? NSButton }
+        let gear = try #require(buttons.first { $0.toolTip == language.settings })
+        _ = gear.sendAction(gear.action, to: gear.target)
+        #expect(opened)
+        #expect(buttons.contains { $0.title == language.activityMonitor })
+        #expect(buttons.contains { $0.toolTip == language.options })
+        let gb: UInt64 = 1_073_741_824
+        view.update(cpu: CPUUsage(user: 100, system: 0, idle: 0),
+                    ram: MemoryUsage(app: 150 * gb, wired: 120 * gb, compressed: 110 * gb, total: 512 * gb))
+        for labels in [language.cpuLabels, language.ramLabels] {
+            let legend = view.subviews.flatMap { $0.subviews }.compactMap { $0 as? NSTextField }.filter { field in
+                labels.contains { field.stringValue.hasPrefix($0 + "  ") }
+            }
+            try #require(legend.count == 3)
+            for (left, right) in zip(legend, legend.dropFirst()) {
+                #expect(left.frame.maxX + 11 <= right.frame.minX)
+            }
+            #expect(legend[2].frame.maxX <= (legend[2].superview?.bounds.width ?? 0) + 1)
+        }
+    }
 }

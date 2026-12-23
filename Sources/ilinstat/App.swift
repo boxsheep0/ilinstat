@@ -6,9 +6,14 @@ import ServiceManagement
 final class App: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDelegate {
     private let metrics = Metrics()
     private let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
-    private let login = NSMenuItem(title: "登入時開啟", action: #selector(toggleLogin), keyEquivalent: "")
+    private var preferences = Preferences(defaults: .standard)
+    private lazy var language = preferences.language.resolved()
+    private let login = NSMenuItem(title: "", action: #selector(toggleLogin), keyEquivalent: "")
+    private let settings = NSMenuItem(title: "", action: #selector(showSettings), keyEquivalent: ",")
+    private let quit = NSMenuItem(title: "", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
     private let options = NSMenu()
-    private var dashboard: DashboardPanel?
+    private var panel: MenuBarPanel?
+    private var dashboard: DashboardPanel? { panel as? DashboardPanel }
     private var timer: DispatchSourceTimer?
     private var schedule = SamplingSchedule()
     private var previousCPU: CPUUsage?
@@ -24,23 +29,24 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDelega
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         options.delegate = self
+        settings.target = self
         login.target = self
+        options.addItem(settings)
         options.addItem(login)
-        options.addItem(withTitle: "結束 ilinstat", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
+        options.addItem(.separator())
+        options.addItem(quit)
         item.button?.target = self
         item.button?.action = #selector(statusClicked)
         item.button?.sendAction(on: [.leftMouseDown, .rightMouseDown])
-        let font = NSFont.monospacedDigitSystemFont(ofSize: 12, weight: .medium)
-        item.button?.font = font
-        // Reserve the widest reading so the menu bar never has to reflow.
-        let widest = "CPU 100%  RAM 100%  熱況 正常" as NSString
-        item.length = ceil(widest.size(withAttributes: [.font: font]).width) + 20
+        localize()
+        NotificationCenter.default.addObserver(self, selector: #selector(systemLocaleChanged),
+            name: NSLocale.currentLocaleDidChangeNotification, object: nil)
 
         let events = NSWorkspace.shared.notificationCenter
         events.addObserver(self, selector: #selector(pause), name: NSWorkspace.screensDidSleepNotification, object: nil)
         events.addObserver(self, selector: #selector(resume), name: NSWorkspace.screensDidWakeNotification, object: nil)
-        events.addObserver(self, selector: #selector(closeDashboard), name: NSWorkspace.activeSpaceDidChangeNotification, object: nil)
-        NotificationCenter.default.addObserver(self, selector: #selector(closeDashboard),
+        events.addObserver(self, selector: #selector(closePanel), name: NSWorkspace.activeSpaceDidChangeNotification, object: nil)
+        NotificationCenter.default.addObserver(self, selector: #selector(closePanel),
             name: NSApplication.didChangeScreenParametersNotification, object: nil)
         NotificationCenter.default.addObserver(self, selector: #selector(thermalChanged),
             name: ProcessInfo.thermalStateDidChangeNotification, object: nil)
@@ -65,7 +71,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDelega
     }
 
     @objc private func pause() {
-        closeDashboard()
+        closePanel()
         timer?.cancel()
         timer = nil
         metrics.reset()
@@ -75,12 +81,12 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDelega
         guard timer == nil else { return }
         thermal = ProcessInfo.processInfo.thermalState
         previousCPU = nil
-        previousRAM = nil
-        schedule = SamplingSchedule()
         let source = DispatchSource.makeTimerSource(queue: .main)
         source.setEventHandler { [weak self] in self?.sample() }
         timer = source
-        sample(initial: true)
+        previousRAM = metrics.ram()
+        render()
+        startIntervals()
         source.activate()
     }
 
@@ -98,57 +104,134 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDelega
         return (value < 10 ? "  " : value < 100 ? " " : "") + String(value) + "%"
     }
 
-    private func sample(initial: Bool = false) {
+    // Obtain the second CPU reading promptly, even for a one-minute interval.
+    private func startIntervals() {
+        guard let timer else { return }
+        _ = metrics.cpu()
+        dashboard?.sampleProcesses()
+        schedule = SamplingSchedule(start: .now() + .milliseconds(650), intervals: preferences.intervals,
+                                    includeProcesses: dashboard != nil)
+        timer.schedule(deadline: schedule.deadline)
+    }
+
+    private func sample() {
         guard let timer else { return }
         let due = schedule.due()
-        timer.schedule(deadline: schedule.deadline, leeway: .milliseconds(150))
+        defer { timer.schedule(deadline: schedule.deadline, leeway: .milliseconds(150)) }
+        if due.processes { dashboard?.sampleProcesses() }
+        guard due.cpu || due.ram else { return }
         let cpu = due.cpu ? (metrics.cpu() ?? previousCPU) : previousCPU
+        if due.cpu && cpu == nil { schedule.retryFirstCPU() }
         let ram = due.ram ? (metrics.ram() ?? previousRAM) : previousRAM
         let changed = cpu?.percent != previousCPU?.percent || ram?.percent != previousRAM?.percent
         previousCPU = cpu
         previousRAM = ram
-        if initial || changed { render() }
-        dashboard?.update(cpu: cpu, ram: ram)
-        if due.cpu { dashboard?.sampleProcesses() }
+        if changed { render() }
+        dashboard?.update(cpu: due.cpu ? cpu : nil, ram: due.ram ? ram : nil)
     }
 
     private func render() {
-        item.button?.title = "CPU \(percent(previousCPU?.percent))  RAM \(percent(previousRAM?.percent))  熱況 \(thermal.label)"
+        let usage = "CPU \(percent(previousCPU?.percent))  RAM \(percent(previousRAM?.percent))"
+        item.button?.title = "\(usage)  \(language.thermalTitle) \(language.thermalLabel(thermal))"
+    }
+
+    private func localize() {
+        language = preferences.language.resolved()
+        login.title = language.login
+        settings.title = language.settings + "…"
+        quit.title = language.quit
+        let font = NSFont.monospacedDigitSystemFont(ofSize: 12, weight: .medium)
+        item.button?.font = font
+        // Reserve enough space for the longest thermal state in the selected language.
+        let states: [ProcessInfo.ThermalState] = [.nominal, .fair, .serious, .critical]
+        let widths = states.map { state in
+            let text = "CPU 100%  RAM 100%  \(language.thermalTitle) \(language.thermalLabel(state))" as NSString
+            return text.size(withAttributes: [.font: font]).width
+        }
+        item.length = ceil(widths.max() ?? 0) + 20
+        render()
+    }
+
+    @objc nonisolated private func systemLocaleChanged() {
+        DispatchQueue.main.async { self.refreshSystemLanguage() }
+    }
+
+    private func refreshSystemLanguage() {
+        guard preferences.language == .system, preferences.language.resolved() != language else { return }
+        localize()
+        if let settings = panel?.body as? SettingsView {
+            settings.localize()
+            panel?.title = language.settings
+        } else if dashboard != nil {
+            closePanel()
+            showDashboard()
+        }
     }
 
     @objc private func statusClicked(_ button: NSStatusBarButton) {
         let event = NSApp.currentEvent
         if event?.type == .rightMouseDown || event?.modifierFlags.contains(.control) == true {
-            closeDashboard()
+            closePanel()
             options.popUp(positioning: nil, at: NSPoint(x: 0, y: button.bounds.maxY), in: button)
-            return
+        } else if panel != nil {
+            closePanel()
+        } else {
+            showDashboard()
         }
-        if dashboard != nil {
-            closeDashboard()
-            return
-        }
-        guard let timer, let window = button.window, let screen = window.screen else { return }
-        let anchor = window.convertToScreen(button.convert(button.bounds, to: nil))
-        let panel = DashboardPanel(anchor: anchor, screen: screen, options: options)
-        dashboard = panel
-        panel.delegate = self
-        panel.update(cpu: previousCPU, ram: previousRAM)
-        panel.makeKeyAndOrderFront(nil)
-
-        // Start both CPU intervals together. Keep the last menu reading during warm-up.
-        _ = metrics.cpu()
-        panel.sampleProcesses()
-        schedule = SamplingSchedule(start: .now() + .milliseconds(650))
-        timer.schedule(deadline: schedule.deadline)
     }
 
-    @objc private func closeDashboard() {
-        dashboard?.close()
+    private var placement: (anchor: NSRect, screen: NSScreen)? {
+        guard let button = item.button, let window = button.window, let screen = window.screen else { return nil }
+        return (window.convertToScreen(button.convert(button.bounds, to: nil)), screen)
     }
+
+    private func present(_ newPanel: MenuBarPanel) {
+        panel = newPanel
+        newPanel.delegate = self
+        newPanel.makeKeyAndOrderFront(nil)
+    }
+
+    private func showDashboard() {
+        guard timer != nil, let placement else { return }
+        let view = DashboardPanel(anchor: placement.anchor, screen: placement.screen, options: options,
+                                  language: language) { [weak self] in self?.showSettings() }
+        view.update(cpu: previousCPU, ram: previousRAM)
+        present(view)
+        startIntervals()
+    }
+
+    @objc private func showSettings() {
+        guard timer != nil, let placement else { return }
+        closePanel()
+        let view = SettingsView(preferences: preferences) { [weak self] updated in
+            self?.apply(updated)
+        }
+        let settingsPanel = MenuBarPanel(anchor: placement.anchor, screen: placement.screen, body: view)
+        settingsPanel.title = language.settings
+        present(settingsPanel)
+    }
+
+    private func apply(_ updated: Preferences) {
+        let old = preferences
+        preferences = updated
+        preferences.save(to: .standard)
+        if old.language != updated.language {
+            localize()
+            panel?.title = language.settings
+        }
+        if old.intervals != updated.intervals { startIntervals() }
+    }
+
+    @objc private func closePanel() { panel?.close() }
 
     func windowWillClose(_ notification: Notification) {
-        dashboard?.stopSampling()
-        dashboard = nil
+        guard let closed = notification.object as? MenuBarPanel, panel === closed else { return }
+        if let dashboard {
+            dashboard.stopSampling()
+            schedule.stopProcesses()
+            timer?.schedule(deadline: schedule.deadline, leeway: .milliseconds(150))
+        }
+        panel = nil
     }
 
     func menuNeedsUpdate(_ menu: NSMenu) {

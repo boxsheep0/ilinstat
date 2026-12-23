@@ -19,15 +19,19 @@ enum DashboardFormat {
 }
 
 final class DashboardView: NSView {
-    private let cpu = UsageSection(title: "CPU", symbol: "cpu", labels: ["使用者", "系統", "閒置"],
-                                   colors: [.systemBlue, .systemOrange, .tertiaryLabelColor])
-    private let ram = UsageSection(title: "RAM", symbol: "memorychip", labels: ["App", "鎖定", "壓縮"],
-                                   colors: [.systemBlue, .systemOrange, .systemTeal])
+    private let cpu: UsageSection
+    private let ram: UsageSection
     private let options: NSMenu
+    private let onSettings: () -> Void
     override var isFlipped: Bool { true }
 
-    init(options: NSMenu) {
+    init(options: NSMenu, language: AppLanguage, onSettings: @escaping () -> Void) {
         self.options = options
+        self.onSettings = onSettings
+        cpu = UsageSection(title: "CPU", symbol: "cpu", labels: language.cpuLabels,
+                           colors: [.systemBlue, .systemOrange, .tertiaryLabelColor], language: language)
+        ram = UsageSection(title: "RAM", symbol: "memorychip", labels: language.ramLabels,
+                           colors: [.systemBlue, .systemOrange, .systemTeal], language: language)
         let width = UsageSection.size.width + 40
         let height = UsageSection.size.height * 2 + 100
         super.init(frame: NSRect(x: 0, y: 0, width: width, height: height))
@@ -42,7 +46,7 @@ final class DashboardView: NSView {
             addSubview(separator)
         }
 
-        let activity = NSButton(title: "活動監視器", target: self, action: #selector(openActivityMonitor))
+        let activity = NSButton(title: language.activityMonitor, target: self, action: #selector(openActivityMonitor))
         activity.image = NSImage(systemSymbolName: "arrow.up.right", accessibilityDescription: nil)?
             .withSymbolConfiguration(.init(pointSize: 10, weight: .medium))
         activity.imagePosition = .imageTrailing
@@ -53,14 +57,18 @@ final class DashboardView: NSView {
         activity.frame = NSRect(x: 18, y: height - 36, width: activity.frame.width + 6, height: 24)
         addSubview(activity)
 
-        let more = NSButton(image: NSImage(systemSymbolName: "ellipsis.circle", accessibilityDescription: "選項")!,
-                            target: self, action: #selector(showOptions))
-        more.isBordered = false
-        more.contentTintColor = .labelColor
-        more.frame = NSRect(x: width - 43, y: height - 37, width: 26, height: 26)
-        more.toolTip = "選項"
-        more.setAccessibilityLabel("選項")
-        addSubview(more)
+        func addButton(_ symbol: String, _ label: String, x: CGFloat, action: Selector) {
+            let image = NSImage(systemSymbolName: symbol, accessibilityDescription: label)!
+            let button = NSButton(image: image, target: self, action: action)
+            button.isBordered = false
+            button.contentTintColor = .labelColor
+            button.frame = NSRect(x: x, y: height - 37, width: 26, height: 26)
+            button.toolTip = label
+            button.setAccessibilityLabel(label)
+            addSubview(button)
+        }
+        addButton("gearshape", language.settings, x: width - 76, action: #selector(showSettings))
+        addButton("ellipsis.circle", language.options, x: width - 43, action: #selector(showOptions))
     }
 
     required init?(coder: NSCoder) { nil }
@@ -83,6 +91,8 @@ final class DashboardView: NSView {
         if let rows = processes.cpu { cpu.show(rows, format: DashboardFormat.cpu) }
         ram.show(processes.ram, format: DashboardFormat.memory)
     }
+
+    @objc private func showSettings() { onSettings() }
 
     @objc private func showOptions(_ sender: NSButton) {
         options.popUp(positioning: nil, at: NSPoint(x: 0, y: sender.bounds.maxY), in: sender)
@@ -119,10 +129,13 @@ private final class UsageSection: NSView {
     private let legend: [NSTextField]
     private let labels: [String]
     private let rows = (0..<5).map { _ in ProcessRow() }
-    private let status = dashboardLabel("取樣中…", font: .systemFont(ofSize: 13), color: .secondaryLabelColor)
+    private let status: NSTextField
+    private let noProcesses: String
 
-    init(title: String, symbol: String, labels: [String], colors: [NSColor]) {
+    init(title: String, symbol: String, labels: [String], colors: [NSColor], language: AppLanguage) {
         self.labels = labels
+        status = dashboardLabel(language.sampling, font: .systemFont(ofSize: 13), color: .secondaryLabelColor)
+        noProcesses = language.noProcesses
         legend = labels.map { dashboardLabel($0 + "  –", font: .monospacedDigitSystemFont(ofSize: 12, weight: .regular)) }
         super.init(frame: NSRect(origin: .zero, size: Self.size))
         setAccessibilityElement(true)
@@ -161,7 +174,7 @@ private final class UsageSection: NSView {
         status.frame = NSRect(x: 0, y: 124, width: width, height: 22)
         status.alignment = .center
         addSubview(status)
-        toolTip = "只列出可讀取的程序"
+        toolTip = language.readableOnly
     }
 
     required init?(coder: NSCoder) { nil }
@@ -169,12 +182,22 @@ private final class UsageSection: NSView {
     private var dots: [NSImageView] = []
 
     private func layoutLegend() {
+        // Allow space for longer translations and three-digit memory readings.
+        var gap: CGFloat = 0
+        for size: CGFloat in [12, 11, 10] {
+            for field in legend {
+                field.font = .monospacedDigitSystemFont(ofSize: size, weight: .regular)
+                field.sizeToFit()
+            }
+            let occupied = legend.reduce(CGFloat.zero) { $0 + $1.frame.width + 11 }
+            gap = (bounds.width - occupied) / CGFloat(legend.count - 1)
+            if gap >= 5 { break }
+        }
+        var x: CGFloat = 0
         for (i, field) in legend.enumerated() {
-            field.sizeToFit()
-            let width = field.frame.width + 11
-            let x = ((bounds.width - width) * CGFloat(i) / 2).rounded()
-            dots[i].setFrameOrigin(NSPoint(x: x, y: 53))
-            field.setFrameOrigin(NSPoint(x: x + 11, y: 48))
+            dots[i].setFrameOrigin(NSPoint(x: x.rounded(), y: 53))
+            field.setFrameOrigin(NSPoint(x: x.rounded() + 11, y: (57 - field.frame.height / 2).rounded()))
+            x += 11 + field.frame.width + gap
         }
     }
 
@@ -191,7 +214,7 @@ private final class UsageSection: NSView {
 
     func show(_ readings: [ProcessReading], format: (Double) -> String) {
         status.isHidden = !readings.isEmpty
-        if readings.isEmpty { status.stringValue = "暫無程序資料" }
+        if readings.isEmpty { status.stringValue = noProcesses }
         for (index, row) in rows.enumerated() {
             row.isHidden = index >= readings.count
             guard !row.isHidden else { continue }

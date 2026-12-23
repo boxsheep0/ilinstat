@@ -4,9 +4,9 @@
 
 See CPU usage, memory usage and thermal state in the macOS menu bar. Click once to see which five processes use the most CPU and which five use the most memory.
 
-`CPU 12%  RAM 68%  熱況 正常`
+`CPU 12%  RAM 68%  Thermal Normal`
 
-ilinstat runs locally, makes no network requests and keeps no history. The app interface is in Traditional Chinese.
+ilinstat runs locally, makes no network requests and keeps no history. The interface supports English, Traditional Chinese and Simplified Chinese.
 
 ## Install
 
@@ -28,15 +28,20 @@ This builds, signs and launches `~/Applications/ilinstat.app`. Use `--install-lo
 
 ## Using ilinstat
 
-Click the readings to toggle the dashboard. Hover over a process to see its full name and PID. Press Esc to close. Right-click the readings or click **⋯** to toggle launch at login (登入時開啟) or quit (結束 ilinstat).
+Click the readings to toggle the dashboard. Hover over a process to see its full name and PID. Press Esc to close. Right-click the readings or click **⋯** to toggle **Open at Login** or quit.
+
+Click the gear in the dashboard or right-click the readings and choose **Settings**. Changes apply immediately and persist across launches.
+
+- **Language** follows macOS by default. You can select English, 繁體中文 or 简体中文.
+- **Update intervals** are independent for CPU, RAM and top processes. Choose 1, 2, 3, 5, 10, 15, 30 or 60 seconds. The defaults are 2, 5 and 2 seconds respectively.
 
 | Reading | What it measures |
 | --- | --- |
 | CPU | User, system and idle time. Both system and process percentages use the combined capacity of all cores as 100%. The first ranking needs about 0.65 seconds to collect two samples. |
 | RAM | Estimated app, wired and compressed memory, excluding file cache. Processes are ranked by physical footprint, so their values won't add up to the system total. |
-| Thermal state | macOS reports nominal (正常), fair (微熱), serious (高熱) or critical (過熱). The reading describes the whole system and doesn't give a temperature in degrees. |
+| Thermal state | ilinstat displays the macOS thermal state as Normal, Warm, Hot or Critical. The reading describes the whole system and doesn't give a temperature in degrees. |
 
-CPU updates every 2 seconds and RAM every 5 seconds. Thermal changes come from system notifications. Both rankings refresh every 2 seconds while the dashboard is open. macOS restricts access to some processes, which still count toward system totals. Sampling pauses when the display sleeps.
+Thermal changes come from system notifications. Process sampling runs only while the dashboard is open. macOS restricts access to some processes, which still count toward system totals. Sampling pauses when the display sleeps.
 
 ## Development
 
