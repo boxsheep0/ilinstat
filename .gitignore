@@ -1,4 +1,8 @@
+# SwiftPM and local app builds
 .build/
-.swiftpm/
 dist/
+
+# Machine-specific settings and Finder metadata
+.swiftpm/
+.codex/
 .DS_Store
