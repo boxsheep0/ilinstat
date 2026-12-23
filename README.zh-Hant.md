@@ -4,7 +4,7 @@
 
 在 macOS 選單列查看 CPU、RAM 用量和熱況。點一下就能同時查看 CPU 和記憶體用量排名前五的程序。
 
-<img src="Assets/menu-bar.png" width="360" alt="標準與精簡選單列的百分比、圓環、直條、橫條和四級熱況圖示">
+<img src="Assets/menu-bar.png" width="360" alt="標準與精簡選單列的百分比、圓環、直條、橫條、四級熱況圖示及貓語">
 
 ilinstat 在本機運作，不連網，也不保存程序歷史記錄。介面支援英文、繁體中文和簡體中文。
 

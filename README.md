@@ -4,7 +4,7 @@
 
 See CPU usage, memory usage and thermal state in the macOS menu bar. Click once to see which five processes use the most CPU and which five use the most memory.
 
-<img src="Assets/menu-bar.png" width="360" alt="Labeled and compact menu bars with percentages, rings, vertical and horizontal bars, and four thermal icons">
+<img src="Assets/menu-bar.png" width="360" alt="Labeled and compact menu bars with percentages, rings, vertical and horizontal bars, four thermal icons and Cat Mode">
 
 ilinstat runs locally, makes no network requests and saves no process history. The interface supports English, Traditional Chinese and Simplified Chinese.
 

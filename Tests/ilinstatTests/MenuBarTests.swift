@@ -80,6 +80,11 @@ private func renderMeter(_ style: UsageStyle, value: Int?, thermal: ProcessInfo.
     let font = NSFont.monospacedDigitSystemFont(ofSize: 12, weight: .medium)
     let graphics = try #require(MenuBarGraphics(preferences: prefs, font: font))
     let image = graphics.image(cpu: value, ram: 75, thermal: thermal)
+    return try renderImage(image)
+}
+
+@MainActor
+private func renderImage(_ image: NSImage) throws -> NSBitmapImageRep {
     let bitmap = try #require(NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: Int(image.size.width * 2),
         pixelsHigh: Int(image.size.height * 2), bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true,
         isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0))
@@ -91,6 +96,74 @@ private func renderMeter(_ style: UsageStyle, value: Int?, thermal: ProcessInfo.
     context.cgContext.clear(NSRect(origin: .zero, size: image.size))
     image.draw(in: NSRect(origin: .zero, size: image.size))
     return bitmap
+}
+
+@MainActor
+@Test func ringGapsIncludeTheNativeThermalTitle() throws {
+    _ = NSApplication.shared
+    var prefs = Preferences()
+    prefs.compactMenuBar = true
+    prefs.cpuStyle = .ring
+    prefs.ramStyle = .ring
+    var meters = try #require(MenuBarGraphics(preferences: prefs, font: ReadingFonts.menuBase))
+    let format = MenuBarFormat(language: .english, compact: true, labels: ThermalPersonality.cat.labels(in: .english))
+    let width = format.width(font: ReadingFonts.menuBase, graphics: meters)
+    #expect(format.title(cpu: 3, ram: 44, thermal: .nominal, graphics: meters) == "Meow")
+    for nativeGap: CGFloat in [2, 0, 4] {
+        meters.nativeGap = nativeGap
+        let bitmap = try renderImage(meters.image(cpu: 3, ram: 44, thermal: .nominal))
+        let painted = (0..<Int(bitmap.size.width)).filter { bitmap.alpha($0, 9) > 0 }
+        let firstEnd = try #require(painted.last { $0 < 20 })
+        let secondStart = try #require(painted.first { $0 >= 20 })
+        let secondEnd = try #require(painted.last)
+        #expect(secondStart - firstEnd - 1 == 8)
+        #expect(bitmap.size.width + nativeGap - CGFloat(secondEnd + 1) == 8)
+        #expect(format.width(font: ReadingFonts.menuBase, graphics: meters) == width)
+    }
+}
+
+@MainActor
+@Test func mixedPercentageLeavesUnusedWidthOutsideTheGroup() throws {
+    _ = NSApplication.shared
+    var prefs = Preferences()
+    prefs.compactMenuBar = true
+    prefs.cpuStyle = .horizontalBar
+    prefs.ramStyle = .percentage
+    let font = ReadingFonts.menuBase
+    let meters = try #require(MenuBarGraphics(preferences: prefs, font: font))
+    for value in [nil, 1, 44, 100] {
+        let bitmap = try renderImage(meters.image(cpu: 100, ram: value, thermal: .nominal))
+        let number = MenuBarFormat.percent(value) as NSString
+        let numberStart = Int(bitmap.size.width + meters.nativeGap - 8 - ceil(number.size(withAttributes: [.font: font]).width))
+        #expect(bitmap.alpha(numberStart - 9, 9) > 0.5)
+        #expect((numberStart - 8..<numberStart).allSatisfy { bitmap.alpha($0, 9) == 0 })
+    }
+}
+
+@MainActor
+@Test func textSeparatorsHaveFixedAdvancesAcrossFonts() {
+    _ = NSApplication.shared
+    for family in [nil, "Avenir Next", "Courier New", "Comic Sans MS"] {
+        let fonts = ReadingFonts(.init(latin: family))
+        for compact in [false, true] {
+            let format = MenuBarFormat(language: .english, compact: compact)
+            let title = format.attributedTitle(cpu: 7, ram: 100, thermal: .fair, graphics: nil, fonts: fonts)
+            let line = CTLineCreateWithAttributedString(title)
+            // Caret offsets split kerning between neighbors. Inspect the advance
+            // of each separator glyph, which is what the menu bar draws.
+            let runs = CTLineGetGlyphRuns(line) as! [CTRun]
+            let gaps = runs.compactMap { run -> CGFloat? in
+                let range = CTRunGetStringRange(run)
+                guard range.length == 1, (title.string as NSString).character(at: range.location) == 32 else { return nil }
+                return CTRunGetTypographicBounds(run, CFRange(location: 0, length: 1), nil, nil, nil)
+            }
+            let expected: [CGFloat] = compact ? [8, 8] : [4, 8, 4, 8]
+            #expect(gaps.count == expected.count)
+            for (actual, target) in zip(gaps, expected) {
+                #expect(abs(actual - target) < 0.1, "\(family ?? "System") \(gaps)")
+            }
+        }
+    }
 }
 
 private extension NSBitmapImageRep {

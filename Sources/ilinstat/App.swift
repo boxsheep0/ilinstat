@@ -140,7 +140,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDelega
         let cpu = previousCPU?.percent
         let ram = previousRAM?.percent
         button.image = graphics?.image(cpu: cpu, ram: ram, thermal: thermal)
-        if fonts.usesSystem {
+        if fonts.usesSystem, graphics != nil {
             button.title = menuBar.title(cpu: cpu, ram: ram, thermal: thermal, graphics: graphics)
         } else {
             button.attributedTitle = menuBar.attributedTitle(cpu: cpu, ram: ram, thermal: thermal,
@@ -170,6 +170,14 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDelega
         }
         item.length = menuBar.width(font: font, graphics: graphics, fonts: fonts)
         render()
+        if let button = item.button, let cell = button.cell, let layout = graphics, !layout.thermalIcon {
+            let bounds = button.bounds
+            let gap = cell.titleRect(forBounds: bounds).minX - cell.imageRect(forBounds: bounds).maxX
+            if (0...MenuBarFormat.itemGap).contains(gap), gap != layout.nativeGap {
+                graphics?.nativeGap = gap
+                render()
+            }
+        }
     }
 
     @objc nonisolated private func systemLocaleChanged() {
