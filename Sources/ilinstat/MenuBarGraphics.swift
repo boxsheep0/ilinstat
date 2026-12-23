@@ -1,22 +1,20 @@
 import AppKit
 
-/// One template image lets the system tint text, meters and symbols together.
+/// Keep thermal text in the native button title so template tinting doesn't erase emoji colors.
 /// Measure the slots only when the user changes their display settings.
 struct MenuBarGraphics {
     private let font: NSFont
-    private let language: AppLanguage
     private let compact: Bool
     private let cpuStyle: UsageStyle
     private let ramStyle: UsageStyle
-    private let thermalIcon: Bool
+    let thermalIcon: Bool
     private let cpuFrame, ramFrame, thermalFrame: CGRect
     let size: NSSize
 
-    init?(preferences: Preferences, language: AppLanguage, font: NSFont) {
+    init?(preferences: Preferences, font: NSFont) {
         guard preferences.cpuStyle != .percentage || preferences.ramStyle != .percentage
                 || preferences.thermalIcon else { return nil }
         self.font = font
-        self.language = language
         compact = preferences.compactMenuBar
         cpuStyle = preferences.cpuStyle
         ramStyle = preferences.ramStyle
@@ -40,11 +38,8 @@ struct MenuBarGraphics {
         }
         cpuFrame = meter("CPU", style: cpuStyle)
         ramFrame = meter("RAM", style: ramStyle)
-        let thermalWidth = thermalIcon ? 19 : MenuBarFormat.states.reduce(0) {
-            max($0, width(language.thermalLabel($1)))
-        }
-        thermalFrame = CGRect(x: x, y: 0, width: thermalWidth, height: 18)
-        size = NSSize(width: thermalFrame.maxX, height: 18)
+        thermalFrame = CGRect(x: x, y: 0, width: 19, height: 18)
+        size = NSSize(width: thermalIcon ? thermalFrame.maxX : ramFrame.maxX, height: 18)
     }
 
     func image(cpu: Int?, ram: Int?, thermal: ProcessInfo.ThermalState) -> NSImage {
@@ -58,8 +53,6 @@ struct MenuBarGraphics {
             drawMeter(ramStyle, value: ram, in: ramFrame, context: context)
             if thermalIcon {
                 ThermalGlyph.draw(thermal, in: thermalFrame)
-            } else {
-                drawText(language.thermalLabel(thermal), startingAt: thermalFrame.minX)
             }
             return true
         }
@@ -67,11 +60,11 @@ struct MenuBarGraphics {
         return image
     }
 
-    private func drawText(_ text: String, startingAt left: CGFloat = 0, endingAt right: CGFloat? = nil) {
+    private func drawText(_ text: String, endingAt right: CGFloat) {
         let attributes: [NSAttributedString.Key: Any] = [.font: font, .foregroundColor: NSColor.black]
         let string = text as NSString
         let bounds = string.size(withAttributes: attributes)
-        let x = right.map { $0 - bounds.width } ?? left
+        let x = right - bounds.width
         string.draw(at: CGPoint(x: x.rounded(), y: floor((size.height - bounds.height) / 2)),
                     withAttributes: attributes)
     }

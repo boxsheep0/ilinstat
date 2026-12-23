@@ -48,13 +48,13 @@ import Testing
                 prefs.ramStyle = ram
                 prefs.thermalIcon = icons
                 prefs.compactMenuBar = false
-                let labeled = MenuBarGraphics(preferences: prefs, language: .english, font: font)
+                let labeled = MenuBarGraphics(preferences: prefs, font: font)
                 if cpu == .percentage && ram == .percentage && !icons {
                     #expect(labeled == nil)
                     continue
                 }
                 prefs.compactMenuBar = true
-                let compact = try #require(MenuBarGraphics(preferences: prefs, language: .english, font: font))
+                let compact = try #require(MenuBarGraphics(preferences: prefs, font: font))
                 let full = try #require(labeled)
                 #expect(compact.size.width < full.size.width)
                 let first = compact.image(cpu: nil, ram: 1, thermal: .fair)
@@ -78,7 +78,7 @@ private func renderMeter(_ style: UsageStyle, value: Int?, thermal: ProcessInfo.
     prefs.thermalIcon = true
     prefs.compactMenuBar = true
     let font = NSFont.monospacedDigitSystemFont(ofSize: 12, weight: .medium)
-    let graphics = try #require(MenuBarGraphics(preferences: prefs, language: .english, font: font))
+    let graphics = try #require(MenuBarGraphics(preferences: prefs, font: font))
     let image = graphics.image(cpu: value, ram: 75, thermal: thermal)
     let bitmap = try #require(NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: Int(image.size.width * 2),
         pixelsHigh: Int(image.size.height * 2), bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true,

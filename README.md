@@ -39,6 +39,8 @@ Click the gear in the dashboard or right-click the readings and choose **Setting
 - **Language** follows macOS by default. You can select English, 繁體中文 or 简体中文.
 - **Menu bar** lets you choose a percentage (default), ring, vertical bar or horizontal bar separately for CPU and RAM. Hover over any graphical display for exact readings.
 - **Thermal state** defaults to text in the menu bar. Choose **Icon** for a breeze (Normal), heat waves (Warm), a flame (Hot) or two flames (Critical).
+- **Personality** changes the thermal wording in the dashboard and in menu bar text. Try Cat Mode, Everything Is Fine, Steakhouse, After Dark, Corporate Life, Hong Kong Edition or This Is Fine. Standard is the default. Hover over the menu bar item or the dashboard's thermal reading for the actual macOS state. VoiceOver also reports it.
+- **Custom** accepts up to 10 characters or emoji per state. Leave a field blank to keep its standard label. Custom words stay on your Mac across language and personality changes.
 - **Compact menu bar** hides the CPU and RAM labels. The order stays the same, e.g. `12% 68% Warm`.
 - **Update intervals** are independent for CPU, RAM and top processes. Choose 1, 2, 3, 5, 10, 15, 30 or 60 seconds. The defaults are 2, 5 and 2 seconds respectively.
 

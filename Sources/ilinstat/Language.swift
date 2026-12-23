@@ -26,12 +26,12 @@ enum AppLanguage: String, CaseIterable, Sendable {
         return .english
     }
 
-    private func text(_ english: String, _ traditional: String, _ simplified: String) -> String {
+    func text<T>(_ english: T, _ traditional: T, _ simplified: T? = nil) -> T {
         switch self {
         case .system: resolved().text(english, traditional, simplified)
         case .english: english
         case .traditional: traditional
-        case .simplified: simplified
+        case .simplified: simplified ?? traditional
         }
     }
 
@@ -61,6 +61,8 @@ enum AppLanguage: String, CaseIterable, Sendable {
     var thermal: String { text("Thermal state", "熱況", "发热状态") }
     var thermalText: String { text("Text", "文字", "文字") }
     var thermalIcon: String { text("Icon", "圖示", "图标") }
+    var personality: String { text("Personality", "性格", "性格") }
+    var customLength: String { text("Up to 10 characters", "最多 10 個字", "最多 10 个字") }
     var compactMenuBar: String { text("Compact menu bar", "精簡選單列", "精简菜单栏") }
     var followSystem: String { text("System Default", "跟隨系統", "跟随系统") }
     var intervals: String { text("Update intervals", "更新間隔", "更新间隔") }

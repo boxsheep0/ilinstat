@@ -21,7 +21,7 @@ private final class SettingPicker: NSPopUpButton {
 }
 
 /// A single selection commits immediately. Done and Escape only dismiss the panel.
-final class SettingsView: NSView {
+final class SettingsView: NSView, NSTextFieldDelegate {
     override var isFlipped: Bool { true }
 
     private var preferences: Preferences
@@ -34,6 +34,10 @@ final class SettingsView: NSView {
     private let cpuStyle = SettingPicker("cpuStyle")
     private let ramStyle = SettingPicker("ramStyle")
     private let thermalStyle = SettingPicker("thermalStyle")
+    private let personality = SettingPicker("personality")
+    private let customHint = NSTextField(labelWithString: "")
+    private let words = ThermalLabels.states.map { _ in NSTextField() }
+    private let symbols = ThermalLabels.states.map { NSImageView(image: ThermalGlyph.image(for: $0)) }
     private let compactLabel = NSTextField(labelWithString: "")
     private let compact = NSSwitch()
     private let pickers = [SettingPicker("cpuSeconds"), SettingPicker("ramSeconds"), SettingPicker("processSeconds")]
@@ -42,7 +46,7 @@ final class SettingsView: NSView {
     init(preferences: Preferences, onChange: @escaping (Preferences) -> Void) {
         self.preferences = preferences
         self.onChange = onChange
-        super.init(frame: NSRect(x: 0, y: 0, width: PanelStyle.width, height: 456))
+        super.init(frame: NSRect(x: 0, y: 0, width: PanelStyle.width, height: 596))
 
         heading.font = .systemFont(ofSize: 17, weight: .semibold)
         heading.frame = NSRect(x: 22, y: 19, width: 205, height: 24)
@@ -69,14 +73,95 @@ final class SettingsView: NSView {
         addSubview(compactLabel)
         addSubview(compact)
 
-        addSection(intervalSection, y: 298, height: 146)
+        addPersonality()
+        addSection(intervalSection, y: 438, height: 146)
         for (index, picker) in pickers.enumerated() {
-            addPicker(picker, y: 329 + CGFloat(index) * 38)
+            addPicker(picker, y: 469 + CGFloat(index) * 38)
         }
         localize()
     }
 
     required init?(coder: NSCoder) { nil }
+
+    private func addPersonality() {
+        let inset = PanelStyle.inset
+        addSubview(PanelStyle.group(in: NSRect(x: inset, y: 298, width: bounds.width - 2 * inset, height: 130)))
+        addPicker(personality, y: 308)
+        personality.caption.font = .systemFont(ofSize: 13, weight: .semibold)
+        customHint.frame = NSRect(x: 26, y: 328, width: 152, height: 16)
+        customHint.font = .systemFont(ofSize: 11)
+        customHint.textColor = .secondaryLabelColor
+        addSubview(customHint)
+        for (i, field) in words.enumerated() {
+            let x = 26 + CGFloat(i % 2) * 176
+            let y = 349 + CGFloat(i / 2) * 36
+            let icon = symbols[i]
+            icon.frame = NSRect(x: x, y: y + 2, width: 20, height: 20)
+            icon.contentTintColor = [.systemTeal, .systemOrange, .systemRed, .systemRed][i]
+            icon.setAccessibilityElement(false)
+            addSubview(icon)
+            field.identifier = .init("thermalWord\(i)")
+            field.frame = NSRect(x: x + 26, y: y, width: 138, height: 25)
+            field.bezelStyle = .roundedBezel
+            field.usesSingleLineMode = true
+            field.cell?.isScrollable = true
+            field.delegate = self
+            addSubview(field)
+        }
+    }
+
+    private func showWords(_ text: AppLanguage) {
+        let custom = preferences.personality == .custom
+        let labels = custom ? preferences.customThermal : preferences.personality.labels(in: text)
+        customHint.isHidden = !custom
+        customHint.stringValue = text.customLength
+        for (i, state) in ThermalLabels.states.enumerated() {
+            let field = words[i]
+            let actual = text.thermalLabel(state)
+            field.isBezeled = custom
+            field.drawsBackground = custom
+            field.isEditable = custom
+            field.isSelectable = custom
+            field.frame.origin.y = symbols[i].frame.midY - (custom ? 12 : 8)
+            field.placeholderString = actual
+            field.stringValue = labels[state]
+            fitWord(field)
+            field.setAccessibilityLabel(actual)
+            field.toolTip = actual
+            symbols[i].toolTip = actual
+        }
+    }
+
+    private func fitWord(_ field: NSTextField) {
+        let text = field.stringValue as NSString
+        let available = field.frame.width - (field.isBezeled ? 22 : 4)
+        for size in stride(from: 13, through: 8, by: -1) {
+            let font = NSFont.systemFont(ofSize: CGFloat(size))
+            if text.size(withAttributes: [.font: font]).width <= available || size == 8 {
+                if field.font != font { field.font = font }
+                return
+            }
+        }
+    }
+
+    func controlTextDidChange(_ notification: Notification) {
+        guard preferences.personality == .custom, let field = notification.object as? NSTextField,
+              let index = words.firstIndex(of: field) else { return }
+        let editor = field.currentEditor() as? NSTextView
+        // Leave marked text alone while the user is choosing a Chinese input candidate.
+        guard editor?.hasMarkedText() != true else { return }
+        let value = ThermalLabels.customWord(field.stringValue)
+        if value != field.stringValue {
+            field.stringValue = value
+            editor?.string = value
+            editor?.setSelectedRange(NSRange(location: value.utf16.count, length: 0))
+        }
+        let state = ThermalLabels.states[index]
+        guard preferences.customThermal[state] != value else { return }
+        fitWord(field)
+        preferences.customThermal[state] = value
+        onChange(preferences)
+    }
 
     private func addSection(_ section: NSTextField, y: CGFloat, height: CGFloat) {
         let inset = PanelStyle.inset
@@ -112,6 +197,9 @@ final class SettingsView: NSView {
         ramStyle.populate("RAM", section: text.menuBar, choices: styles, selected: text.usageStyle(preferences.ramStyle))
         thermalStyle.populate(text.thermal, choices: [text.thermalText, text.thermalIcon],
                               selected: preferences.thermalIcon ? text.thermalIcon : text.thermalText)
+        personality.populate(text.personality, choices: ThermalPersonality.allCases.map { $0.title(in: text) },
+                             selected: preferences.personality.title(in: text))
+        showWords(text)
 
         let captions = ["CPU", "RAM", text.processes]
         let choices = PollIntervals.choices.map(text.seconds)
@@ -138,6 +226,9 @@ final class SettingsView: NSView {
             preferences.ramStyle = UsageStyle.allCases[index]
         } else if control === thermalStyle {
             preferences.thermalIcon = index == 1
+        } else if control === personality {
+            preferences.personality = ThermalPersonality.allCases[index]
+            showWords(preferences.language.resolved())
         } else if let row = pickers.firstIndex(where: { $0 === control }) {
             preferences.intervals[keyPath: keys[row]] = PollIntervals.choices[index]
         }

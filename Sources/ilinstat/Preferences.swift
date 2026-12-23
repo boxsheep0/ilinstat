@@ -17,6 +17,8 @@ struct Preferences: Equatable {
     var cpuStyle: UsageStyle = .percentage
     var ramStyle: UsageStyle = .percentage
     var thermalIcon = false
+    var personality: ThermalPersonality = .standard
+    var customThermal = ThermalLabels()
     var compactMenuBar = false
     var intervals = PollIntervals()
 
@@ -27,6 +29,8 @@ struct Preferences: Equatable {
         cpuStyle = UsageStyle(rawValue: defaults.string(forKey: "cpuStyle") ?? "") ?? .percentage
         ramStyle = UsageStyle(rawValue: defaults.string(forKey: "ramStyle") ?? "") ?? .percentage
         thermalIcon = defaults.object(forKey: "thermalIcon") as? Bool ?? false
+        personality = ThermalPersonality(rawValue: defaults.string(forKey: "personality") ?? "") ?? .standard
+        customThermal = ThermalLabels((defaults.stringArray(forKey: "customThermal") ?? []).map(ThermalLabels.customWord))
         compactMenuBar = defaults.bool(forKey: "compactMenuBar")
         func seconds(_ key: String, fallback: Int) -> Int {
             let value = defaults.integer(forKey: key)
@@ -42,6 +46,8 @@ struct Preferences: Equatable {
         defaults.set(cpuStyle.rawValue, forKey: "cpuStyle")
         defaults.set(ramStyle.rawValue, forKey: "ramStyle")
         defaults.set(thermalIcon, forKey: "thermalIcon")
+        defaults.set(personality.rawValue, forKey: "personality")
+        defaults.set(customThermal.values, forKey: "customThermal")
         defaults.set(compactMenuBar, forKey: "compactMenuBar")
         defaults.set(intervals.cpu, forKey: "cpuSeconds")
         defaults.set(intervals.ram, forKey: "ramSeconds")

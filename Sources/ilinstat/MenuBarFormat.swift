@@ -2,25 +2,29 @@ import AppKit
 
 struct MenuBarFormat {
     static let padding: CGFloat = 20
-    static let states: [ProcessInfo.ThermalState] = [.nominal, .fair, .serious, .critical]
+    static let states = ThermalLabels.states
 
     let language: AppLanguage
     let compact: Bool
+    var labels: ThermalLabels? = nil
 
-    func title(cpu: Int?, ram: Int?, thermal: ProcessInfo.ThermalState) -> String {
+    func title(cpu: Int?, ram: Int?, thermal: ProcessInfo.ThermalState, graphics: MenuBarGraphics? = nil) -> String {
+        let word = labels?[thermal] ?? language.thermalLabel(thermal)
+        if let graphics { return graphics.thermalIcon ? "" : word }
         let cpuText = percent(cpu)
         let ramText = percent(ram)
         let usage = compact ? "\(cpuText)  \(ramText)" : "CPU \(cpuText)  RAM \(ramText)"
-        return "\(usage)  \(language.thermalLabel(thermal))"
+        return "\(usage)  \(word)"
     }
 
     // Reserve the widest reading so adjacent menu items stay in place.
-    @MainActor func width(font: NSFont) -> CGFloat {
+    @MainActor func width(font: NSFont, graphics: MenuBarGraphics? = nil) -> CGFloat {
         let widths = Self.states.map { state in
-            let text = title(cpu: 100, ram: 100, thermal: state) as NSString
+            let text = title(cpu: 100, ram: 100, thermal: state, graphics: graphics) as NSString
             return text.size(withAttributes: [.font: font]).width
         }
-        return ceil(widths.max() ?? 0) + Self.padding
+        let meters = graphics.map { $0.size.width + ($0.thermalIcon ? 0 : 8) } ?? 0
+        return meters + ceil(widths.max() ?? 0) + Self.padding
     }
 
     private func percent(_ value: Int?) -> String {

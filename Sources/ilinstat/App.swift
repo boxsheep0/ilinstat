@@ -8,6 +8,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDelega
     private let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
     private var preferences = Preferences(defaults: .standard)
     private var graphics: MenuBarGraphics?
+    private var thermalLabels = ThermalLabels()
     private lazy var language = preferences.language.resolved()
     private let login = NSMenuItem(title: "", action: #selector(toggleLogin), keyEquivalent: "")
     private let settings = NSMenuItem(title: "", action: #selector(showSettings), keyEquivalent: ",")
@@ -130,22 +131,19 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDelega
     }
 
     private var menuBar: MenuBarFormat {
-        MenuBarFormat(language: language, compact: preferences.compactMenuBar)
+        MenuBarFormat(language: language, compact: preferences.compactMenuBar, labels: thermalLabels)
     }
 
     private func render() {
         guard let button = item.button else { return }
         let cpu = previousCPU?.percent
         let ram = previousRAM?.percent
-        if let graphics {
-            button.image = graphics.image(cpu: cpu, ram: ram, thermal: thermal)
-        } else {
-            button.title = menuBar.title(cpu: cpu, ram: ram, thermal: thermal)
-        }
+        button.image = graphics?.image(cpu: cpu, ram: ram, thermal: thermal)
+        button.title = menuBar.title(cpu: cpu, ram: ram, thermal: thermal, graphics: graphics)
         let labeled = MenuBarFormat(language: language, compact: false)
         let reading = labeled.title(cpu: cpu, ram: ram, thermal: thermal)
         button.setAccessibilityLabel(reading)
-        button.toolTip = graphics == nil ? nil : reading
+        button.toolTip = reading
     }
 
     private func localize() {
@@ -154,15 +152,16 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDelega
         settings.title = language.settings + "…"
         quit.title = language.quit
         let font = NSFont.monospacedDigitSystemFont(ofSize: 12, weight: .medium)
-        graphics = MenuBarGraphics(preferences: preferences, language: language, font: font)
+        thermalLabels = preferences.personality.labels(in: language, custom: preferences.customThermal)
+        graphics = MenuBarGraphics(preferences: preferences, font: font)
         if let button = item.button {
             button.font = font
             button.title = ""
             button.image = nil
-            button.imagePosition = graphics == nil ? .noImage : .imageOnly
+            button.imagePosition = graphics == nil ? .noImage : (preferences.thermalIcon ? .imageOnly : .imageLeft)
             button.imageScaling = .scaleNone
         }
-        item.length = graphics.map { $0.size.width + MenuBarFormat.padding } ?? menuBar.width(font: font)
+        item.length = menuBar.width(font: font, graphics: graphics)
         render()
     }
 
@@ -208,7 +207,9 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDelega
     private func showDashboard() {
         guard timer != nil, let placement else { return }
         let view = DashboardPanel(anchor: placement.anchor, screen: placement.screen, options: options,
-                                  language: language, thermal: thermal) { [weak self] in self?.showSettings() }
+                                  language: language, thermal: thermal, labels: thermalLabels) { [weak self] in
+            self?.showSettings()
+        }
         view.update(cpu: previousCPU, ram: previousRAM)
         present(view)
         startIntervals()
@@ -231,7 +232,8 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDelega
         preferences.save(to: .standard)
         if old.language != updated.language || old.compactMenuBar != updated.compactMenuBar ||
             old.cpuStyle != updated.cpuStyle || old.ramStyle != updated.ramStyle ||
-            old.thermalIcon != updated.thermalIcon {
+            old.thermalIcon != updated.thermalIcon || old.personality != updated.personality ||
+            old.customThermal != updated.customThermal {
             localize()
             panel?.title = language.settings
         }

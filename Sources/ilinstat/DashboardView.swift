@@ -18,20 +18,28 @@ enum DashboardFormat {
     }
 }
 
+// NSTextField normally derives its accessibility value from the visible string.
+private final class ThermalText: NSTextField {
+    var actual = ""
+    override func accessibilityValue() -> String? { actual }
+}
+
 final class DashboardView: NSView {
     private let cpu: UsageSection
     private let ram: UsageSection
     private let language: AppLanguage
+    private let labels: ThermalLabels
     private let thermalIcon = NSImageView()
-    private let thermalText = dashboardLabel("", font: .systemFont(ofSize: 17, weight: .semibold))
+    private let thermalText = ThermalText(labelWithString: "")
     private let options: NSMenu
     private let onSettings: () -> Void
     override var isFlipped: Bool { true }
 
     init(options: NSMenu, language: AppLanguage, thermal: ProcessInfo.ThermalState,
-         onSettings: @escaping () -> Void) {
+         labels: ThermalLabels? = nil, onSettings: @escaping () -> Void) {
         self.options = options
         self.language = language
+        self.labels = labels ?? ThermalPersonality.standard.labels(in: language)
         self.onSettings = onSettings
         cpu = UsageSection(title: "CPU", labels: language.cpuLabels,
                            colors: [.systemBlue, .systemOrange, .tertiaryLabelColor], language: language)
@@ -43,11 +51,11 @@ final class DashboardView: NSView {
 
         thermalIcon.frame = NSRect(x: 21, y: 20, width: 24, height: 22)
         thermalIcon.setAccessibilityElement(false)
-        thermalText.frame = NSRect(x: 50, y: 19, width: 102, height: 24)
+        thermalText.font = .systemFont(ofSize: 17, weight: .semibold)
+        thermalText.usesSingleLineMode = true
         thermalText.identifier = .init("thermalState")
         addSubview(thermalIcon)
         addSubview(thermalText)
-        update(thermal: thermal)
 
         cpu.setFrameOrigin(NSPoint(x: PanelStyle.inset, y: 60))
         ram.setFrameOrigin(NSPoint(x: PanelStyle.inset, y: cpu.frame.maxY + 10))
@@ -62,7 +70,6 @@ final class DashboardView: NSView {
         activity.sizeToFit()
         let activityWidth = min(activity.frame.width + 6, width - 222)
         activity.frame = NSRect(x: width - 99 - activityWidth, y: 13, width: activityWidth, height: 36)
-        addSubview(activity)
 
         func addButton(_ symbol: String, _ label: String, x: CGFloat, action: Selector) {
             let image = NSImage(systemSymbolName: symbol, accessibilityDescription: label)!
@@ -74,6 +81,25 @@ final class DashboardView: NSView {
             button.setAccessibilityLabel(label)
             addSubview(button)
         }
+        // Size the header once for all four labels. A long custom word can borrow
+        // the Activity Monitor title's space without moving buttons as the Mac heats up.
+        let widest = self.labels.values.map { word in
+            thermalText.stringValue = word
+            return thermalText.intrinsicContentSize.width
+        }.max() ?? 0
+        let short = widest > activity.frame.minX - 56
+        if short {
+            addButton("waveform.path.ecg", language.activityMonitor, x: width - 135,
+                      action: #selector(openActivityMonitor))
+        } else {
+            addSubview(activity)
+        }
+        let available = (short ? width - 135 : activity.frame.minX) - 56
+        thermalText.frame = NSRect(x: 50, y: 19, width: available, height: 24)
+        if widest > available {
+            thermalText.font = .systemFont(ofSize: floor(16 * available / widest), weight: .semibold)
+        }
+        update(thermal: thermal)
         addButton("gearshape", language.settings, x: width - 92, action: #selector(showSettings))
         addButton("ellipsis", language.options, x: width - 50, action: #selector(showOptions))
     }
@@ -81,9 +107,12 @@ final class DashboardView: NSView {
     required init?(coder: NSCoder) { nil }
 
     func update(thermal: ProcessInfo.ThermalState) {
-        let label = language.thermalLabel(thermal)
-        thermalText.stringValue = label
-        thermalText.setAccessibilityLabel("\(language.thermal), \(label)")
+        let actual = "\(language.thermal), \(language.thermalLabel(thermal))"
+        thermalText.actual = language.thermalLabel(thermal)
+        thermalText.stringValue = labels[thermal]
+        thermalText.toolTip = actual
+        thermalIcon.toolTip = actual
+        thermalText.setAccessibilityLabel(actual)
         thermalIcon.image = ThermalGlyph.image(for: thermal)
         thermalIcon.contentTintColor = switch thermal {
         case .nominal: .systemTeal

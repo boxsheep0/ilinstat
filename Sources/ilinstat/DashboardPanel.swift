@@ -69,6 +69,23 @@ class MenuBarPanel: NSPanel {
 
     override func cancelOperation(_ sender: Any?) { close() }
 
+    // This menu bar app has no Edit menu to route the standard text shortcuts.
+    override func performKeyEquivalent(with event: NSEvent) -> Bool {
+        if let editor = firstResponder as? NSTextView, editor.isFieldEditor,
+           event.modifierFlags.intersection(.deviceIndependentFlagsMask) == .command {
+            switch event.charactersIgnoringModifiers {
+            case "a": editor.selectAll(nil)
+            case "x": editor.cut(nil)
+            case "c": editor.copy(nil)
+            case "v": editor.pasteAsPlainText(nil)
+            case "z": editor.undoManager?.undo()
+            default: return super.performKeyEquivalent(with: event)
+            }
+            return true
+        }
+        return super.performKeyEquivalent(with: event)
+    }
+
     override func resignKey() {
         super.resignKey()
         if isVisible { close() }
@@ -81,8 +98,9 @@ final class DashboardPanel: MenuBarPanel {
     private let dashboard: DashboardView
 
     init(anchor: NSRect, screen: NSScreen, options: NSMenu, language: AppLanguage,
-         thermal: ProcessInfo.ThermalState, onSettings: @escaping () -> Void) {
-        dashboard = DashboardView(options: options, language: language, thermal: thermal, onSettings: onSettings)
+         thermal: ProcessInfo.ThermalState, labels: ThermalLabels, onSettings: @escaping () -> Void) {
+        dashboard = DashboardView(options: options, language: language, thermal: thermal, labels: labels,
+                                  onSettings: onSettings)
         super.init(anchor: anchor, screen: screen, body: dashboard)
     }
 
