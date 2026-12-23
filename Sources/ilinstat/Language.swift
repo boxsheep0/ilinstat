@@ -69,6 +69,13 @@ enum AppLanguage: String, CaseIterable, Sendable {
     var followSystem: String { text("System Default", "跟隨系統", "跟随系统") }
     var intervals: String { text("Update intervals", "更新間隔", "更新间隔") }
     var processes: String { text("Top processes", "程序排行", "进程排行") }
+    var cpuRanking: String { text("CPU ranking", "CPU 排行") }
+    var ramRanking: String { text("RAM ranking", "RAM 排行") }
+
+    func topProcesses(_ count: Int) -> String {
+        text("Top \(count)", "前 \(count) 名")
+    }
+
     var done: String { text("Done", "完成", "完成") }
     var options: String { text("Options", "選項", "选项") }
     var activityMonitor: String { text("Activity Monitor", "活動監視器", "活动监视器") }

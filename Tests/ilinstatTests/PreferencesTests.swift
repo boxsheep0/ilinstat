@@ -12,12 +12,14 @@ import Testing
     #expect(model.cpuStyle == .percentage && model.ramStyle == .percentage)
     #expect(!model.thermalIcon)
     #expect(model.intervals == PollIntervals(cpu: 2, ram: 5, processes: 2))
+    #expect(model.processLimits == ProcessLimits(cpu: 5, ram: 5))
     model.language = .simplified
     model.compactMenuBar = true
     model.cpuStyle = .ring
     model.ramStyle = .horizontalBar
     model.thermalIcon = true
     model.intervals = PollIntervals(cpu: 1, ram: 60, processes: 15)
+    model.processLimits = ProcessLimits(cpu: 7, ram: 10)
     model.save(to: defaults)
     let reopened = try #require(UserDefaults(suiteName: name))
     #expect(Preferences(defaults: reopened) == model)
@@ -26,7 +28,11 @@ import Testing
     defaults.set("xx", forKey: "language")
     defaults.set("bad style", forKey: "cpuStyle")
     defaults.set("invalid", forKey: "thermalIcon")
+    defaults.set(4, forKey: "cpuProcessLimit")
     let corrected = Preferences(defaults: defaults)
+    #expect(corrected.processLimits == ProcessLimits(cpu: 5, ram: 10))
+    defaults.set(11, forKey: "ramProcessLimit")
+    #expect(Preferences(defaults: defaults).processLimits == ProcessLimits())
     #expect(corrected.intervals == PollIntervals(cpu: 2, ram: 5, processes: 15))
     #expect(corrected.language == .system)
     #expect(corrected.cpuStyle == .percentage && corrected.ramStyle == .horizontalBar)
@@ -45,6 +51,7 @@ import Testing
     #expect(!model.thermalIcon)
     #expect(model.language == .traditional && model.compactMenuBar)
     #expect(model.intervals == PollIntervals(cpu: 30, ram: 5, processes: 2))
+    #expect(model.processLimits.cpu == 5 && model.processLimits.ram == 5)
 }
 
 @MainActor
@@ -63,6 +70,9 @@ import Testing
     let cpuSeconds = try picker("cpuSeconds")
     let ramSeconds = try picker("ramSeconds")
     let processSeconds = try picker("processSeconds")
+    let cpuLimit = try picker("cpuProcessLimit")
+    let ramLimit = try picker("ramProcessLimit")
+    #expect(cpuLimit.indexOfSelectedItem == 0 && ramLimit.indexOfSelectedItem == 0)
     #expect(cpu.indexOfSelectedItem == 0 && ram.indexOfSelectedItem == 0 && thermal.indexOfSelectedItem == 0)
     let compact = try #require(view.subviews.compactMap { $0 as? NSSwitch }.first)
     #expect(compact.state == .off)
@@ -75,6 +85,11 @@ import Testing
     choose(cpuSeconds, 0)
     choose(ramSeconds, 4)
     choose(processSeconds, 7)
+    for (index, count) in (5...10).enumerated() {
+        choose(cpuLimit, index)
+        #expect(model.processLimits == ProcessLimits(cpu: count, ram: 5))
+    }
+    choose(ramLimit, 2)
     for (index, style) in UsageStyle.allCases.enumerated() {
         choose(cpu, index)
         #expect(model.cpuStyle == style && model.ramStyle == .percentage)
@@ -96,6 +111,17 @@ import Testing
         #expect(cpuSeconds.titleOfSelectedItem == text.seconds(1))
         #expect(ramSeconds.titleOfSelectedItem == text.seconds(10))
         #expect(processSeconds.titleOfSelectedItem == text.seconds(60))
+        #expect(model.processLimits == ProcessLimits(cpu: 10, ram: 7))
+        #expect(cpuLimit.accessibilityLabel() == text.cpuRanking)
+        #expect(ramLimit.accessibilityLabel() == text.ramRanking)
+        #expect(cpuLimit.itemTitles == (5...10).map(text.topProcesses))
+        #expect(ramLimit.itemTitles == cpuLimit.itemTitles)
+        #expect(cpuLimit.titleOfSelectedItem == (text == .english ? "Top 10" : "前 10 名"))
+        #expect(ramLimit.titleOfSelectedItem == (text == .english ? "Top 7" : "前 7 名"))
+        for control in [cpuLimit, ramLimit, cpuSeconds, ramSeconds, processSeconds] {
+            #expect(view.bounds.contains(control.frame))
+            #expect(control.intrinsicContentSize.width <= control.frame.width)
+        }
         #expect(cpu.accessibilityLabel() != cpuSeconds.accessibilityLabel())
         #expect(ram.accessibilityLabel() != ramSeconds.accessibilityLabel())
         #expect(model.intervals == PollIntervals(cpu: 1, ram: 10, processes: 60))

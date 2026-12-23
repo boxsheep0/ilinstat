@@ -133,7 +133,11 @@ final class CupView: NSView {
             case .void: ""
             }
             let number = cup.runners.firstIndex { $0.pid == winner.pid }.map { "#\($0 + 1) " } ?? ""
+            #if APP_STORE
+            caption = "\(prefix)  \(number)\(winner.name)   CPU \(Int(winner.value))%"
+            #else
             caption = "\(prefix)  \(number)\(winner.name)   \(DashboardFormat.cpu(winner.value))"
+            #endif
         } else if cup.result == .void {
             caption = language.text("No reading · Race void", "暫無讀數，今場作廢", "暂无读数，本场作废")
         } else if let pick = cup.pick, let index = cup.runners.firstIndex(where: { $0.pid == pick }) {
@@ -143,7 +147,11 @@ final class CupView: NSView {
         } else if cup.runners.isEmpty {
             caption = cup.warmingUp ? language.sampling : language.noProcesses
         } else {
+            #if APP_STORE
+            caption = language.text("Guess the next CPU usage range", "猜下一次 CPU 用量落在哪一段", "猜下次 CPU 占用率落在哪一段")
+            #else
             caption = language.text("Pick the next CPU leader", "點一匹，猜下一次誰跑第一", "选一匹，猜下一次谁跑第一")
+            #endif
         }
         status.stringValue = caption
         status.toolTip = caption
@@ -210,13 +218,20 @@ private final class CupLane: NSButton {
         selected = cup.pick == entry.pid
         winner = cup.winner?.pid == entry.pid
         let finish = cup.finish.first { $0.pid == entry.pid }
+        #if APP_STORE
+        let current = cup.result == nil ? entry : finish
+        reading = current.flatMap { StorePlayground.matches($0) ? "\(Int($0.value))%" : nil } ?? ""
+        let detail = "#\(tag)  \(entry.name)  \(reading)"
+        let progress: CGFloat = winner ? 1 : 0
+        #else
         let value = cup.result == nil ? entry.value : finish?.value
         reading = value.map(DashboardFormat.cpu) ?? "—"
         let detail = "#\(tag)  \(entry.name)  (PID \(entry.pid))  \(reading)"
+        let progress = CGFloat((finish?.value ?? 0) / max(cup.winner?.value ?? 0, .leastNonzeroMagnitude))
+        #endif
         toolTip = detail
         setAccessibilityLabel(detail)
         setAccessibilityValue(selected)
-        let progress = CGFloat((finish?.value ?? 0) / max(cup.winner?.value ?? 0, .leastNonzeroMagnitude))
         let position = NSPoint(x: 39 + 261 * progress, y: 32)
         if reveal && !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion {
             NSAnimationContext.runAnimationGroup { context in

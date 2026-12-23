@@ -12,6 +12,18 @@ struct PollIntervals: Equatable {
     var processes = 2
 }
 
+struct ProcessLimits: Equatable, Sendable {
+    static let choices = Array(5...10)
+
+    let cpu: Int
+    let ram: Int
+
+    init(cpu: Int = 5, ram: Int = 5) {
+        self.cpu = Self.choices.contains(cpu) ? cpu : 5
+        self.ram = Self.choices.contains(ram) ? ram : 5
+    }
+}
+
 struct FontSelection: Equatable, Sendable {
     var latin: String?
     var cjk: String?
@@ -27,6 +39,7 @@ struct Preferences: Equatable {
     var customThermal = ThermalLabels()
     var compactMenuBar = false
     var intervals = PollIntervals()
+    var processLimits = ProcessLimits()
 
     init() {}
 
@@ -47,6 +60,8 @@ struct Preferences: Equatable {
         intervals.cpu = seconds("cpuSeconds", fallback: intervals.cpu)
         intervals.ram = seconds("ramSeconds", fallback: intervals.ram)
         intervals.processes = seconds("processSeconds", fallback: intervals.processes)
+        processLimits = ProcessLimits(cpu: defaults.integer(forKey: "cpuProcessLimit"),
+                                      ram: defaults.integer(forKey: "ramProcessLimit"))
     }
 
     func save(to defaults: UserDefaults) {
@@ -62,5 +77,7 @@ struct Preferences: Equatable {
         defaults.set(intervals.cpu, forKey: "cpuSeconds")
         defaults.set(intervals.ram, forKey: "ramSeconds")
         defaults.set(intervals.processes, forKey: "processSeconds")
+        defaults.set(processLimits.cpu, forKey: "cpuProcessLimit")
+        defaults.set(processLimits.ram, forKey: "ramProcessLimit")
     }
 }

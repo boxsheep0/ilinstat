@@ -12,7 +12,7 @@ private final class SettingPicker: NSPopUpButton {
 
     func populate(_ label: String, section: String? = nil, choices: [String], selected: String) {
         caption.stringValue = label
-        // CPU and RAM each occur twice. VoiceOver needs the section to distinguish them.
+        // VoiceOver needs the section to distinguish repeated CPU and RAM controls.
         setAccessibilityLabel(section.map { "\($0), \(label)" } ?? label)
         removeAllItems()
         addItems(withTitles: choices)
@@ -45,13 +45,25 @@ final class SettingsView: NSView, NSTextFieldDelegate {
     private let symbols = ThermalLabels.states.map { NSImageView(image: ThermalGlyph.image(for: $0)) }
     private let compactLabel = NSTextField(labelWithString: "")
     private let compact = NSSwitch()
+    #if APP_STORE
+    private let pickers = [SettingPicker("cpuSeconds"), SettingPicker("ramSeconds")]
+    private let keys: [WritableKeyPath<PollIntervals, Int>] = [\.cpu, \.ram]
+    #else
+    private let cpuLimit = SettingPicker("cpuProcessLimit")
+    private let ramLimit = SettingPicker("ramProcessLimit")
     private let pickers = [SettingPicker("cpuSeconds"), SettingPicker("ramSeconds"), SettingPicker("processSeconds")]
     private let keys: [WritableKeyPath<PollIntervals, Int>] = [\.cpu, \.ram, \.processes]
+    #endif
 
     init(preferences: Preferences, onChange: @escaping (Preferences) -> Void) {
         self.preferences = preferences
         self.onChange = onChange
-        super.init(frame: NSRect(x: 0, y: 0, width: PanelStyle.width, height: 714))
+        #if APP_STORE
+        let intervalsTop: CGFloat = 556
+        #else
+        let intervalsTop: CGFloat = 634
+        #endif
+        super.init(frame: NSRect(x: 0, y: 0, width: PanelStyle.width, height: intervalsTop + 104))
 
         heading.font = .systemFont(ofSize: 17, weight: .semibold)
         heading.frame = NSRect(x: 22, y: 19, width: 205, height: 24)
@@ -80,10 +92,13 @@ final class SettingsView: NSView, NSTextFieldDelegate {
 
         addPersonality()
         addFonts()
-        addSection(intervalSection, y: 556, height: 146)
-        for (index, picker) in pickers.enumerated() {
-            addPicker(picker, y: 587 + CGFloat(index) * 38)
-        }
+        #if !APP_STORE
+        let inset = PanelStyle.inset
+        addSubview(PanelStyle.group(in: NSRect(x: inset, y: 556, width: bounds.width - 2 * inset, height: 68)))
+        addColumns([cpuLimit, ramLimit], y: 586)
+        #endif
+        addSection(intervalSection, y: intervalsTop, height: 92)
+        addColumns(pickers, y: intervalsTop + 50)
         localize()
     }
 
@@ -92,15 +107,11 @@ final class SettingsView: NSView, NSTextFieldDelegate {
     private func addFonts() {
         let inset = PanelStyle.inset
         addSubview(PanelStyle.group(in: NSRect(x: inset, y: 438, width: bounds.width - 2 * inset, height: 108)))
-        for (index, picker) in [latin, cjk].enumerated() {
-            addPicker(picker, y: 468)
-            let x = CGFloat(24 + 176 * index)
-            picker.caption.frame = NSRect(x: x + 2, y: 448, width: 162, height: 18)
-            picker.caption.font = .systemFont(ofSize: 12, weight: .semibold)
-            picker.frame = NSRect(x: x, y: 468, width: 168, height: 30)
+        addColumns([latin, cjk], y: 468)
+        for picker in [latin, cjk] {
             let preview = picker === latin ? latinPreview : cjkPreview
             preview.identifier = picker === latin ? .init("latinPreview") : .init("cjkPreview")
-            preview.frame = NSRect(x: x + 2, y: 506, width: 164, height: 28)
+            preview.frame = NSRect(x: picker.frame.minX + 2, y: 506, width: picker.frame.width - 4, height: 28)
             preview.usesSingleLineMode = true
             addSubview(preview)
         }
@@ -238,6 +249,22 @@ final class SettingsView: NSView, NSTextFieldDelegate {
         addSubview(picker)
     }
 
+    private func addColumns(_ controls: [SettingPicker], y: CGFloat) {
+        let stride = (bounds.width - 40) / CGFloat(controls.count)
+        for (index, picker) in controls.enumerated() {
+            addPicker(picker, y: y)
+            let x = 24 + (stride * CGFloat(index)).rounded()
+            let width = stride.rounded() - 8
+            if controls.count == 3 {
+                picker.controlSize = .small
+                picker.font = .systemFont(ofSize: 12)
+            }
+            picker.caption.frame = NSRect(x: x + 2, y: y - 20, width: width - 4, height: 18)
+            picker.caption.font = .systemFont(ofSize: 12, weight: controls.count == 2 ? .semibold : .regular)
+            picker.frame = NSRect(x: x, y: y, width: width, height: 30)
+        }
+    }
+
     func localize() {
         let text = preferences.language.resolved()
         heading.stringValue = text.settings
@@ -258,7 +285,14 @@ final class SettingsView: NSView, NSTextFieldDelegate {
                              selected: preferences.personality.title(in: text))
         showWords(text)
 
+        #if APP_STORE
+        let captions = ["CPU", "RAM"]
+        #else
+        let limits = ProcessLimits.choices.map(text.topProcesses)
+        cpuLimit.populate(text.cpuRanking, choices: limits, selected: text.topProcesses(preferences.processLimits.cpu))
+        ramLimit.populate(text.ramRanking, choices: limits, selected: text.topProcesses(preferences.processLimits.ram))
         let captions = ["CPU", "RAM", text.processes]
+        #endif
         let choices = PollIntervals.choices.map(text.seconds)
         for (index, picker) in pickers.enumerated() {
             picker.populate(captions[index], section: text.intervals, choices: choices,
@@ -295,6 +329,13 @@ final class SettingsView: NSView, NSTextFieldDelegate {
         } else if let row = pickers.firstIndex(where: { $0 === control }) {
             preferences.intervals[keyPath: keys[row]] = PollIntervals.choices[index]
         }
+        #if !APP_STORE
+        if control === cpuLimit {
+            preferences.processLimits = ProcessLimits(cpu: ProcessLimits.choices[index], ram: preferences.processLimits.ram)
+        } else if control === ramLimit {
+            preferences.processLimits = ProcessLimits(cpu: preferences.processLimits.cpu, ram: ProcessLimits.choices[index])
+        }
+        #endif
         onChange(preferences)
     }
 

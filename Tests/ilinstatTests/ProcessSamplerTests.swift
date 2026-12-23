@@ -27,6 +27,32 @@ private func reading(_ pid: pid_t, value: Double) -> ProcessReading {
     #expect(result.ram.map(\.value) == [100, 90, 80, 70, 60])
 }
 
+@Test func configurableRankingLimits() {
+    var first: [pid_t: ProcessSampler.Sample] = [:]
+    var second: [pid_t: ProcessSampler.Sample] = [:]
+    let pids: [pid_t] = Array(1...12)
+    for pid in pids {
+        first[pid] = .init(start: 1, time: 100, cpu: 1, footprint: UInt64(pid))
+        second[pid] = .init(start: 1, time: 200, cpu: 1 + UInt64(pid), footprint: UInt64(13 - pid))
+    }
+    for cpu in 5...10 {
+        for ram in 5...10 {
+            var sampler = ProcessSampler(processors: 1, limits: ProcessLimits(cpu: cpu, ram: ram))
+            let warmup = sampler.rank(first, describe: reading)
+            #expect(warmup.cpu == nil)
+            #expect(warmup.ram.map(\.pid) == Array(pids.reversed().prefix(ram)))
+            var lookups = 0
+            let ranked = sampler.rank(second) { pid, value in
+                lookups += 1
+                return reading(pid, value: value)
+            }
+            #expect(ranked.cpu?.map(\.pid) == Array(pids.reversed().prefix(cpu)))
+            #expect(ranked.ram.map(\.pid) == Array(pids.prefix(ram)))
+            #expect(lookups == cpu + ram)
+        }
+    }
+}
+
 @Test func processIdentityAndCounterDiscontinuities() throws {
     var sampler = ProcessSampler(processors: 1)
     let old = ProcessSampler.Sample(start: 1, time: 100, cpu: 20, footprint: 0)

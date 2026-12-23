@@ -1,0 +1,59 @@
+name: ilinstatStore
+options:
+  deploymentTarget:
+    macOS: "13.0"
+settings:
+  base:
+    SWIFT_VERSION: "6.0"
+    SWIFT_ACTIVE_COMPILATION_CONDITIONS: "$(inherited) APP_STORE"
+    CODE_SIGN_STYLE: Automatic
+    ENABLE_HARDENED_RUNTIME: YES
+    MACOSX_DEPLOYMENT_TARGET: "13.0"
+targets:
+  ilinstat:
+    type: application
+    platform: macOS
+    sources:
+      - path: ../../Sources/ilinstat
+      - path: ../../Assets/Cafe
+        buildPhase: resources
+      - path: ilinstat.icns
+        buildPhase: resources
+      - path: ../../Store/PrivacyInfo.xcprivacy
+        buildPhase: resources
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: app.ilin.stat
+        INFOPLIST_FILE: Info.plist
+        CODE_SIGN_ENTITLEMENTS: ../../Store/ilinstat.entitlements
+        ENABLE_APP_SANDBOX: YES
+        REGISTER_APP_GROUPS: NO
+        COMBINE_HIDPI_IMAGES: NO
+  StoreTests:
+    platform: macOS
+    type: bundle.unit-test
+    sources:
+      - path: ../../Store/Tests
+      - path: ../../Store/Coffee.storekit
+        buildPhase: resources
+    dependencies:
+      - target: ilinstat
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: app.ilin.stat.tests
+        MACOSX_DEPLOYMENT_TARGET: "14.0"
+        GENERATE_INFOPLIST_FILE: YES
+schemes:
+  ilinstatStore:
+    build:
+      targets:
+        ilinstat: all
+        StoreTests: [test]
+    run:
+      config: Debug
+      storeKitConfiguration: ../../Store/Coffee.storekit
+    test:
+      config: Debug
+      targets: [StoreTests]
+    archive:
+      config: Release

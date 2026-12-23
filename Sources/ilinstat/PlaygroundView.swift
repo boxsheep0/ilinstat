@@ -13,6 +13,17 @@ final class PlaygroundView: NSView {
     private var page: NSView?
     override var isFlipped: Bool { true }
 
+    #if APP_STORE
+    private var history = StoreHistory()
+
+    convenience init(frame: NSRect, language: AppLanguage, interval: Int, thermal: ProcessInfo.ThermalState,
+                     history: StoreHistory, onBack: @escaping () -> Void) {
+        self.init(frame: frame, language: language, interval: interval, thermal: thermal,
+                  ranking: StorePlayground.receipt(history), sampling: false, onBack: onBack)
+        self.history = history
+    }
+    #endif
+
     init(frame: NSRect, language: AppLanguage, interval: Int, thermal: ProcessInfo.ThermalState,
          ranking: ProcessRanking?, sampling: Bool, onBack: @escaping () -> Void) {
         self.language = language
@@ -23,7 +34,7 @@ final class PlaygroundView: NSView {
         self.onBack = onBack
         let names = [language.text("Café", "蘋記冰室", "苹记冰室"),
                      language.text("CPU Cup", "跑碼地", "跑马地"),
-                     language.text("Quintet", "五重奏")]
+                     language.text("Music Box", "八音盒")]
         tabs = NSSegmentedControl(labels: names, trackingMode: .selectOne, target: nil, action: nil)
         super.init(frame: frame)
         let back = NSButton(image: NSImage(systemSymbolName: "chevron.left", accessibilityDescription: language.dashboard)!,
@@ -58,12 +69,22 @@ final class PlaygroundView: NSView {
         switch tabs.selectedSegment {
         case 1:
             let cup = CupView(language: language, interval: interval)
+            #if APP_STORE
+            cup.update(cpu: StorePlayground.race(history))
+            #else
             cup.update(cpu: ranking?.cpu)
             if sampling { cup.sampleWillBegin() }
+            #endif
             view = cup
         case 2:
             let music = QuintetView(language: language)
+            #if APP_STORE
+            if !history.ram.isEmpty {
+                music.update(ram: StorePlayground.music(history, language: language))
+            }
+            #else
             if let ranking { music.update(ram: ranking.ram) }
+            #endif
             view = music
         default:
             let cafe = CafeView(language: language)
@@ -80,6 +101,22 @@ final class PlaygroundView: NSView {
         (page as? CafeView)?.update(thermal: thermal, ranking: ranking)
     }
 
+    #if APP_STORE
+    func update(history: StoreHistory) {
+        let previous = self.history
+        self.history = history
+        ranking = StorePlayground.receipt(history)
+        (page as? CafeView)?.update(thermal: thermal, ranking: ranking)
+        // A RAM refresh cannot decide a CPU race, and equal consecutive CPU
+        // percentages still count as two distinct samples.
+        if history.cpuCount > previous.cpuCount {
+            (page as? CupView)?.update(cpu: StorePlayground.race(history))
+        }
+        if history.ramCount > previous.ramCount {
+            (page as? QuintetView)?.update(ram: StorePlayground.music(history, language: language))
+        }
+    }
+    #else
     func sampleWillBegin() {
         sampling = true
         (page as? CupView)?.sampleWillBegin()
@@ -92,6 +129,7 @@ final class PlaygroundView: NSView {
         (page as? CupView)?.update(cpu: processes.cpu)
         (page as? QuintetView)?.update(ram: processes.ram)
     }
+    #endif
 
     func stop() {
         (page as? CupView)?.stop()

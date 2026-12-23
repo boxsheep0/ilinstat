@@ -1,0 +1,98 @@
+{
+  "identifier" : "E93B21AF",
+  "nonRenewingSubscriptions" : [
+
+  ],
+  "products" : [
+    {
+      "displayPrice" : "0.99",
+      "familyShareable" : false,
+      "internalID" : "1000000001",
+      "localizations" : [
+        {
+          "description" : "A one-time tip to support ilinstat.",
+          "displayName" : "Small Coffee",
+          "locale" : "en_US"
+        },
+        {
+          "description" : "一次性打賞，支持 ilinstat。",
+          "displayName" : "小杯咖啡",
+          "locale" : "zh_Hant"
+        },
+        {
+          "description" : "一次性打赏，支持 ilinstat。",
+          "displayName" : "小杯咖啡",
+          "locale" : "zh_Hans"
+        }
+      ],
+      "productID" : "app.ilin.stat.coffee.small",
+      "referenceName" : "Small Coffee",
+      "type" : "Consumable"
+    },
+    {
+      "displayPrice" : "2.99",
+      "familyShareable" : false,
+      "internalID" : "1000000002",
+      "localizations" : [
+        {
+          "description" : "A one-time tip to support ilinstat.",
+          "displayName" : "Medium Coffee",
+          "locale" : "en_US"
+        },
+        {
+          "description" : "一次性打賞，支持 ilinstat。",
+          "displayName" : "中杯咖啡",
+          "locale" : "zh_Hant"
+        },
+        {
+          "description" : "一次性打赏，支持 ilinstat。",
+          "displayName" : "中杯咖啡",
+          "locale" : "zh_Hans"
+        }
+      ],
+      "productID" : "app.ilin.stat.coffee.medium",
+      "referenceName" : "Medium Coffee",
+      "type" : "Consumable"
+    },
+    {
+      "displayPrice" : "4.99",
+      "familyShareable" : false,
+      "internalID" : "1000000003",
+      "localizations" : [
+        {
+          "description" : "A one-time tip to support ilinstat.",
+          "displayName" : "Large Coffee",
+          "locale" : "en_US"
+        },
+        {
+          "description" : "一次性打賞，支持 ilinstat。",
+          "displayName" : "大杯咖啡",
+          "locale" : "zh_Hant"
+        },
+        {
+          "description" : "一次性打赏，支持 ilinstat。",
+          "displayName" : "大杯咖啡",
+          "locale" : "zh_Hans"
+        }
+      ],
+      "productID" : "app.ilin.stat.coffee.large",
+      "referenceName" : "Large Coffee",
+      "type" : "Consumable"
+    }
+  ],
+  "settings" : {
+    "_failTransactionsEnabled" : false,
+    "_locale" : "en_US",
+    "_storefront" : "USA",
+    "_storeKitErrors" : [
+
+    ]
+  },
+  "subscriptionGroups" : [
+
+  ],
+  "version" : {
+    "major" : 3,
+    "minor" : 0
+  }
+}

@@ -32,8 +32,8 @@ Choose **Custom** for your own words or emoji. Hover or use VoiceOver to check t
 
 ## Play with your stats
 
-Click the controller icon on the dashboard to see what’s cooking at **蘋記冰室**, pick a winner in the CPU race, or turn your five biggest memory users into a music-box tune.
+Click the controller icon on the dashboard to see what’s cooking at **蘋記冰室**, pick a winner in the CPU race, or hear your top 5–10 memory users play a music box, complete with bass and harmony.
 
-<img src="Assets/playground-en.jpg" width="870" alt="A milk tea receipt from 蘋記冰室, the Happy Valley CPU Cup and a Memory Quintet score">
+<img src="Assets/playground-en.jpg" width="870" alt="A milk tea receipt from 蘋記冰室, the Happy Valley CPU Cup and the Memory Music Box">
 
 [Customize the menu bar](docs/GUIDE.md#make-it-yours) · [Build from source](docs/GUIDE.md#build-from-source) · [Development](docs/GUIDE.md#development)

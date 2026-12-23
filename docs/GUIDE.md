@@ -29,7 +29,7 @@ Right-click the readings or click **⋯** to toggle **Open at Login** or quit.
 
 ## Understand the readings
 
-Each ring shows total usage in the middle. The two lists show up to five processes each. Hover over a name to see its full name and process ID.
+Each ring shows total usage in the middle. In **Settings**, choose 5–10 processes separately for CPU and RAM. Both start at 5. Hover over a name to see its full name and process ID.
 
 - **CPU** splits time into user, system and idle. All cores together count as 100%. The first ranking needs two samples.
 - **RAM** estimates app, wired and compressed memory, excluding the file cache. Individual processes are ranked by memory footprint, so the figures won’t add up to the total.
@@ -43,7 +43,7 @@ Click the game controller in the dashboard. The games use the same live readings
 
 - **蘋記冰室** serves iced lemon tea, milk tea, a buttered pineapple bun or claypot rice according to the actual thermal state. The CPU leader cooks and the RAM leader hogs a seat. Preview any dish, then choose **Live**.
 - **Happy Valley CPU Cup** lets you pick one of five runners. The next CPU reading decides the winner, even if a newcomer beats them all. Leaving cancels the race. Your current and best streaks stay on your Mac.
-- **Memory Quintet** turns the top five memory users into music. Names set pitch and memory use sets note length. Press **Play** to listen. Switching tabs or closing the panel stops playback.
+- **Memory Music Box** plays the RAM list in order and back again, with bass and broken chords. Names set pitch and memory use sets note length. The paper roll follows the sound. Press **Play** to listen. Switching tabs or closing the panel stops playback.
 
 ## Build from source
 

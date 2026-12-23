@@ -81,7 +81,11 @@ private final class CafeReceipt: NSView {
     func update(chef: ProcessReading?, guest: ProcessReading?) {
         let chefName = chef?.name ?? "–"
         let guestName = guest?.name ?? "–"
+        #if APP_STORE
+        let cpu = chef.map { "\(Int($0.value))%" } ?? "–"
+        #else
         let cpu = chef.map { DashboardFormat.cpu($0.value) + " CPU" } ?? "–"
+        #endif
         let ram = guest.map { DashboardFormat.memory($0.value) } ?? "–"
         guard chefName != self.chefName || guestName != self.guestName || cpu != self.cpu || ram != self.ram else { return }
         self.chefName = chefName

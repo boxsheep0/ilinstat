@@ -13,6 +13,7 @@ struct ProcessRanking: Sendable {
     let ram: [ProcessReading]   // Physical footprint in bytes.
 }
 
+#if !APP_STORE
 /// One instance per open dashboard. Only the preceding sample is retained.
 struct ProcessSampler: Sendable {
     struct Sample: Sendable {
@@ -20,10 +21,12 @@ struct ProcessSampler: Sendable {
     }
 
     private let processors: Int
+    private let limits: ProcessLimits
     private var previous: [pid_t: Sample]?
 
-    init(processors: Int = ProcessInfo.processInfo.activeProcessorCount) {
+    init(processors: Int = ProcessInfo.processInfo.activeProcessorCount, limits: ProcessLimits = ProcessLimits()) {
         self.processors = max(processors, 1)
+        self.limits = limits
     }
 
     mutating func sample() -> ProcessRanking {
@@ -52,22 +55,22 @@ struct ProcessSampler: Sendable {
     }
 
     mutating func rank(_ current: [pid_t: Sample], describe: (pid_t, Double) -> ProcessReading) -> ProcessRanking {
-        func top(_ metric: (pid_t, Sample) -> Double?) -> [ProcessReading] {
+        func top(_ limit: Int, by metric: (pid_t, Sample) -> Double?) -> [ProcessReading] {
             var best: [(pid: pid_t, value: Double)] = []
             for (pid, sample) in current {
                 guard let value = metric(pid, sample), value > 0 else { continue }
                 let index = best.firstIndex {
                     value > $0.value || (value == $0.value && pid < $0.pid)
                 } ?? best.count
-                guard index < 5 else { continue }
+                guard index < limit else { continue }
                 best.insert((pid, value), at: index)
-                if best.count > 5 { best.removeLast() }
+                if best.count > limit { best.removeLast() }
             }
             return best.map { describe($0.pid, $0.value) }
         }
 
         let cpu = previous.map { old in
-            top { pid, sample in
+            top(limits.cpu) { pid, sample in
                 guard let before = old[pid], before.start == sample.start,
                       sample.time > before.time, sample.cpu >= before.cpu else { return nil }
                 // The CPU counters and mach_absolute_time() use the same clock units.
@@ -76,7 +79,7 @@ struct ProcessSampler: Sendable {
             }
         }
         previous = current
-        return ProcessRanking(cpu: cpu, ram: top { _, sample in Double(sample.footprint) })
+        return ProcessRanking(cpu: cpu, ram: top(limits.ram) { _, sample in Double(sample.footprint) })
     }
 
     // Only resolve visible rows. Helpers get their parent app's icon but remain separate processes.
@@ -94,3 +97,4 @@ struct ProcessSampler: Sendable {
         }
     }
 }
+#endif

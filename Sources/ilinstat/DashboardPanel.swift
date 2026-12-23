@@ -1,23 +1,31 @@
 import AppKit
 
+#if !APP_STORE
 /// Serialize process walks off the main thread. Each panel gets a fresh baseline.
 private actor ProcessReader {
-    private var sampler = ProcessSampler()
+    private var sampler: ProcessSampler
+
+    init(limits: ProcessLimits) {
+        sampler = ProcessSampler(limits: limits)
+    }
+
     func sample() -> ProcessRanking? {
         guard !Task.isCancelled else { return nil }
         return sampler.sample()
     }
 }
+#endif
 
 class MenuBarPanel: NSPanel {
     let body: NSView
+    private let initialFrame: NSRect
 
     override var canBecomeKey: Bool { true }
 
     init(anchor: NSRect, screen: NSScreen, body: NSView) {
         self.body = body
-        let frame = Self.placement(anchor: anchor, visible: screen.visibleFrame, size: body.frame.size)
-        super.init(contentRect: frame, styleMask: [.borderless, .nonactivatingPanel],
+        initialFrame = Self.placement(anchor: anchor, visible: screen.visibleFrame, size: body.frame.size)
+        super.init(contentRect: initialFrame, styleMask: [.borderless, .nonactivatingPanel],
                    backing: .buffered, defer: false)
         title = "ilinstat"
         isReleasedWhenClosed = false
@@ -40,6 +48,7 @@ class MenuBarPanel: NSPanel {
         } else {
             content = body
         }
+        content.autoresizingMask = [.width, .height]
 
         if #available(macOS 26.0, *) {
             let glass = NSGlassEffectView(frame: content.bounds)
@@ -58,6 +67,16 @@ class MenuBarPanel: NSPanel {
             effect.addSubview(content)
             contentView = effect
         }
+    }
+
+    // The dashboard is the tallest page. Keep its top edge pinned when switching
+    // to a smaller page, even when both pages exceed the available screen height.
+    func fitBody(height: CGFloat) {
+        var target = initialFrame
+        target.size.height = min(height, initialFrame.height)
+        target.origin.y = initialFrame.maxY - target.height
+        if frame != target { setFrame(target, display: isVisible) }
+        body.setFrameSize(NSSize(width: target.width, height: height))
     }
 
     static func placement(anchor: NSRect, visible: NSRect, size: NSSize) -> NSRect {
@@ -93,24 +112,36 @@ class MenuBarPanel: NSPanel {
 }
 
 final class DashboardPanel: MenuBarPanel {
-    private let reader = ProcessReader()
+    #if !APP_STORE
+    private let reader: ProcessReader
     private var sampling: Task<Void, Never>?
+    #endif
     private let dashboard: DashboardView
 
     init(anchor: NSRect, screen: NSScreen, options: NSMenu, language: AppLanguage,
          thermal: ProcessInfo.ThermalState, labels: ThermalLabels, processInterval: Int,
-         fonts: ReadingFonts = ReadingFonts(), onSettings: @escaping () -> Void) {
+         processLimits: ProcessLimits = ProcessLimits(), fonts: ReadingFonts = ReadingFonts(),
+         onSettings: @escaping () -> Void) {
+        #if !APP_STORE
+        reader = ProcessReader(limits: processLimits)
+        #endif
         dashboard = DashboardView(options: options, language: language, thermal: thermal, labels: labels,
-                                  processInterval: processInterval, fonts: fonts, onSettings: onSettings)
+                                  processInterval: processInterval, processLimits: processLimits,
+                                  fonts: fonts, onSettings: onSettings)
         super.init(anchor: anchor, screen: screen, body: dashboard)
-    }
-
-    func update(cpu: CPUUsage?, ram: MemoryUsage?) {
-        dashboard.update(cpu: cpu, ram: ram)
     }
 
     func update(thermal: ProcessInfo.ThermalState) {
         dashboard.update(thermal: thermal)
+    }
+
+    #if APP_STORE
+    func update(history: StoreHistory) {
+        dashboard.update(history: history)
+    }
+    #else
+    func update(cpu: CPUUsage?, ram: MemoryUsage?) {
+        dashboard.update(cpu: cpu, ram: ram)
     }
 
     func sampleProcesses() {
@@ -122,10 +153,13 @@ final class DashboardPanel: MenuBarPanel {
             sampling = nil
         }
     }
+    #endif
 
     func stopSampling() {
         dashboard.closePlayground()
+        #if !APP_STORE
         sampling?.cancel()
         sampling = nil
+        #endif
     }
 }

@@ -58,7 +58,11 @@ struct CPUCup {
             return
         }
         guard result == nil, !ignoreSample else { return }
+        #if APP_STORE
+        finish = rows.filter(StorePlayground.matches)
+        #else
         finish = rows
+        #endif
         guard let winner else {
             result = .void
             return

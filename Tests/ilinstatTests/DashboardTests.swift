@@ -36,6 +36,66 @@ import Testing
 }
 
 @MainActor
+@Test func dashboardSizedForEachRanking() throws {
+    _ = NSApplication.shared
+    let rows = (1...10).map { ProcessReading(pid: pid_t($0), name: "Process \($0)", value: Double($0)) }
+    for (cpu, ram) in [(5, 5), (5, 10), (10, 5), (8, 7), (10, 10)] {
+        let limits = ProcessLimits(cpu: cpu, ram: ram)
+        let view = DashboardView(options: NSMenu(), language: .english, thermal: .nominal, processLimits: limits) {}
+        view.update(processes: ProcessRanking(cpu: rows, ram: rows))
+        #expect(view.frame.size == NSSize(width: 392, height: 546 + (cpu + ram - 10) * 27))
+        let sections = view.subviews.filter { $0.toolTip == AppLanguage.english.readableOnly }
+        try #require(sections.count == 2)
+        #expect(sections[0].frame.maxY + 10 == sections[1].frame.minY)
+        #expect(sections[1].frame.maxY + 12 == view.bounds.maxY)
+        for (section, count) in zip(sections, [cpu, ram]) {
+            let visible = section.subviews.filter { !$0.isHidden && $0.toolTip?.contains("PID") == true }
+            #expect(visible.count == count)
+            #expect(visible.last?.toolTip == "Process \(count) · PID \(count)")
+            #expect(visible.allSatisfy { section.bounds.contains($0.frame) })
+        }
+    }
+}
+
+@MainActor
+@Test func longRankingsAndPlaygroundKeepThePanelAnchored() throws {
+    _ = NSApplication.shared
+    let screen = try #require(NSScreen.main)
+    let visible = screen.visibleFrame
+    for available in [400, 650, 816] {
+        let anchor = NSRect(x: visible.midX, y: visible.minY + CGFloat(available) + 11, width: 80, height: 22)
+        let view = DashboardView(options: NSMenu(), language: .english, thermal: .nominal,
+                                 processLimits: ProcessLimits(cpu: 10, ram: 10)) {}
+        let panel = MenuBarPanel(anchor: anchor, screen: screen, body: view)
+        defer { panel.close() }
+        let frame = panel.frame
+        let start = try #require(view.subviews.compactMap { $0 as? NSButton }
+            .first { $0.toolTip == AppLanguage.english.playground })
+        func check(height: CGFloat) {
+            panel.contentView?.layoutSubtreeIfNeeded()
+            #expect(panel.frame.height == min(frame.height, height))
+            #expect(panel.frame.maxY == frame.maxY)
+            #expect(view.frame.height == height)
+            #expect(view.visibleRect.minY == 0)
+            #expect(view.visibleRect.height == panel.frame.height)
+            if height > panel.frame.height {
+                #expect(view.enclosingScrollView != nil)
+                view.scroll(NSPoint(x: 0, y: height - panel.frame.height))
+                #expect(view.visibleRect.maxY == height)
+            }
+        }
+        check(height: 816)
+        _ = start.sendAction(start.action, to: start.target)
+        let playground = try #require(view.subviews.first { $0 is PlaygroundView })
+        #expect(playground.frame == NSRect(x: 0, y: 0, width: 392, height: 546))
+        check(height: 546)
+        view.closePlayground()
+        #expect(panel.frame == frame)
+        check(height: 816)
+    }
+}
+
+@MainActor
 @Test func dashboardRowsAndWarmup() {
     _ = NSApplication.shared
     let dashboard = DashboardView(options: NSMenu(), language: .traditional, thermal: .nominal, onSettings: {})

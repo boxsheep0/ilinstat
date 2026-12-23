@@ -27,6 +27,7 @@ private final class ThermalText: ReadingLabel {
 final class DashboardView: NSView {
     private let cpu: UsageSection
     private let ram: UsageSection
+    private let rankingsHeight: CGFloat
     private let language: AppLanguage
     private let labels: ThermalLabels
     private let fonts: ReadingFonts
@@ -36,14 +37,19 @@ final class DashboardView: NSView {
     private let onSettings: () -> Void
     private let processInterval: Int
     private var thermal: ProcessInfo.ThermalState
+    #if APP_STORE
+    private var history = StoreHistory()
+    #else
     private var latest: ProcessRanking?
     private var sampling = false
+    #endif
     private var playground: PlaygroundView?
     override var isFlipped: Bool { true }
 
     init(options: NSMenu, language: AppLanguage, thermal: ProcessInfo.ThermalState,
          labels: ThermalLabels? = nil, processInterval: Int = 2,
-         fonts: ReadingFonts = ReadingFonts(), onSettings: @escaping () -> Void) {
+         processLimits: ProcessLimits = ProcessLimits(), fonts: ReadingFonts = ReadingFonts(),
+         onSettings: @escaping () -> Void) {
         self.options = options
         self.language = language
         self.processInterval = processInterval
@@ -51,13 +57,13 @@ final class DashboardView: NSView {
         self.thermal = thermal
         self.labels = labels ?? ThermalPersonality.standard.labels(in: language)
         self.onSettings = onSettings
-        cpu = UsageSection(title: "CPU", labels: language.cpuLabels,
+        cpu = UsageSection(title: "CPU", limit: processLimits.cpu, labels: language.cpuLabels,
                            colors: [.systemBlue, .systemOrange, .tertiaryLabelColor], language: language, fonts: fonts)
-        ram = UsageSection(title: "RAM", labels: language.ramLabels,
+        ram = UsageSection(title: "RAM", limit: processLimits.ram, labels: language.ramLabels,
                            colors: [.systemPurple, .systemTeal, .systemOrange], language: language, fonts: fonts)
         let width = PanelStyle.width
-        let height = UsageSection.size.height * 2 + 82
-        super.init(frame: NSRect(x: 0, y: 0, width: width, height: height))
+        rankingsHeight = cpu.frame.height + ram.frame.height + 82
+        super.init(frame: NSRect(x: 0, y: 0, width: width, height: rankingsHeight))
 
         thermalIcon.frame = NSRect(x: 21, y: 20, width: 24, height: 22)
         thermalIcon.setAccessibilityElement(false)
@@ -152,6 +158,18 @@ final class DashboardView: NSView {
         }
     }
 
+    #if APP_STORE
+    func update(history: StoreHistory) {
+        let newCPU = history.cpuCount != self.history.cpuCount
+        let newRAM = history.ramCount != self.history.ramCount
+        guard newCPU || newRAM else { return }
+        self.history = history
+        update(cpu: newCPU ? history.cpu.last : nil, ram: newRAM ? history.ram.last : nil)
+        if newCPU { cpu.chart.update(history.cpu.map { 100 * Double($0.user + $0.system) / Double($0.total) }) }
+        if newRAM { ram.chart.update(history.ram.map { 100 * Double($0.used) / Double($0.total) }) }
+        playground?.update(history: history)
+    }
+    #else
     func sampleWillBegin() {
         sampling = true
         playground?.sampleWillBegin()
@@ -171,17 +189,25 @@ final class DashboardView: NSView {
         if let rows = processes.cpu { cpu.show(rows, format: DashboardFormat.cpu) }
         ram.show(processes.ram, format: DashboardFormat.memory)
     }
+    #endif
 
     @objc private func openPlayground() {
         guard playground == nil else { return }
+        subviews.forEach { $0.isHidden = true }
+        showPage(height: 546)
+        #if APP_STORE
+        let view = PlaygroundView(frame: bounds, language: language, interval: processInterval,
+                                  thermal: thermal, history: history) { [weak self] in
+            self?.closePlayground()
+        }
+        #else
         let view = PlaygroundView(frame: bounds, language: language, interval: processInterval,
                                   thermal: thermal, ranking: latest, sampling: sampling) { [weak self] in
             self?.closePlayground()
         }
-        subviews.forEach { $0.isHidden = true }
+        #endif
         playground = view
         addSubview(view)
-        scrollToTop()
     }
 
     func closePlayground() {
@@ -189,12 +215,19 @@ final class DashboardView: NSView {
         playground.stop()
         playground.removeFromSuperview()
         self.playground = nil
+        showPage(height: rankingsHeight)
         subviews.forEach { $0.isHidden = false }
+        #if !APP_STORE
         if let latest { showRankings(latest) }
-        scrollToTop()
+        #endif
     }
 
-    private func scrollToTop() {
+    private func showPage(height: CGFloat) {
+        if let panel = window as? MenuBarPanel {
+            panel.fitBody(height: height)
+        } else {
+            setFrameSize(NSSize(width: frame.width, height: height))
+        }
         if enclosingScrollView != nil { scroll(.zero) }
     }
 
@@ -250,7 +283,6 @@ private class ReadingLabel: NSTextField {
 }
 
 private final class UsageSection: NSView {
-    static let size = NSSize(width: PanelStyle.width - PanelStyle.inset * 2, height: 232)
     override var isFlipped: Bool { true }
 
     private let percent = ReadingLabel("–", font: .monospacedDigitSystemFont(ofSize: 16, weight: .semibold))
@@ -258,18 +290,32 @@ private final class UsageSection: NSView {
     private let ring = BreakdownRing()
     private let fonts: ReadingFonts
     private let values: [ReadingLabel]
-    private let rows = (0..<5).map { _ in ProcessRow() }
+    #if APP_STORE
+    let chart: HistoryChart
+    #else
+    private let rows: [ProcessRow]
     private let status: ReadingLabel
     private let noProcesses: String
+    #endif
 
-    init(title: String, labels: [String], colors: [NSColor], language: AppLanguage, fonts: ReadingFonts) {
+    init(title: String, limit: Int, labels: [String], colors: [NSColor], language: AppLanguage, fonts: ReadingFonts) {
         self.fonts = fonts
-        status = ReadingLabel(language.sampling, font: .systemFont(ofSize: 13), color: .secondaryLabelColor)
-        noProcesses = language.noProcesses
         values = labels.map { _ in
             ReadingLabel("–", font: .monospacedDigitSystemFont(ofSize: 13, weight: .medium))
         }
-        super.init(frame: NSRect(origin: .zero, size: Self.size))
+        #if APP_STORE
+        chart = HistoryChart(title: title, color: colors[0], language: language, fonts: fonts)
+        let height: CGFloat = 232
+        #else
+        rows = (0..<limit).map { _ in ProcessRow() }
+        status = ReadingLabel(language.sampling, font: .systemFont(ofSize: 13), color: .secondaryLabelColor)
+        noProcesses = language.noProcesses
+        let rowHeight: CGFloat = 27
+        let listTop: CGFloat = 88
+        let listHeight = CGFloat(limit) * rowHeight
+        let height = listTop + listHeight + 9
+        #endif
+        super.init(frame: NSRect(x: 0, y: 0, width: PanelStyle.width - PanelStyle.inset * 2, height: height))
         setAccessibilityElement(true)
         setAccessibilityRole(.group)
         setAccessibilityLabel(title)
@@ -309,15 +355,21 @@ private final class UsageSection: NSView {
             values[i].setAccessibilityLabel(labels[i])
             addSubview(values[i])
         }
+        #if APP_STORE
+        chart.frame = NSRect(x: 14, y: 94, width: bounds.width - 28, height: 124)
+        addSubview(chart)
+        #else
         for (index, row) in rows.enumerated() {
-            row.frame = NSRect(x: 15, y: 88 + CGFloat(index) * 27, width: bounds.width - 30, height: 27)
+            row.frame = NSRect(x: 15, y: listTop + CGFloat(index) * rowHeight,
+                               width: bounds.width - 30, height: rowHeight)
             addSubview(row)
         }
-        status.frame = NSRect(x: 0, y: 143, width: bounds.width, height: 22)
+        status.frame = NSRect(x: 0, y: listTop + (listHeight / 2).rounded(.down) - 12, width: bounds.width, height: 22)
         status.alignment = .center
         status.show(language.sampling, fonts: fonts)
         addSubview(status)
         toolTip = language.readableOnly
+        #endif
     }
 
     required init?(coder: NSCoder) { nil }
@@ -329,6 +381,7 @@ private final class UsageSection: NSView {
         for (field, value) in zip(values, text) { field.show(value, fonts: fonts, fit: true) }
     }
 
+    #if !APP_STORE
     func show(_ readings: [ProcessReading], format: (Double) -> String) {
         status.isHidden = !readings.isEmpty
         if readings.isEmpty { status.show(noProcesses, fonts: fonts) }
@@ -340,8 +393,10 @@ private final class UsageSection: NSView {
             row.update(reading, value: format(reading.value), showPID: duplicate, fonts: fonts)
         }
     }
+    #endif
 }
 
+#if !APP_STORE
 private final class ProcessRow: NSView {
     private let icon = NSImageView()
     private let name = ReadingLabel("", font: .systemFont(ofSize: 13))
@@ -389,6 +444,7 @@ private final class ProcessRow: NSView {
         pid.frame = NSRect(x: name.frame.maxX + 3, y: 5, width: pidWidth, height: 16)
     }
 }
+#endif
 
 private final class BreakdownRing: NSView {
     var colors = [NSColor]()

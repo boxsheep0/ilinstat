@@ -15,6 +15,11 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDelega
     private let settings = NSMenuItem(title: "", action: #selector(showSettings), keyEquivalent: ",")
     private let quit = NSMenuItem(title: "", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
     private let options = NSMenu()
+#if APP_STORE
+    private var history = StoreHistory()
+    private let coffee = NSMenuItem(title: "", action: #selector(showCoffee), keyEquivalent: "")
+    private var tips: CoffeePanel?
+#endif
     private var panel: MenuBarPanel?
     private var dashboard: DashboardPanel? { panel as? DashboardPanel }
     private var timer: DispatchSourceTimer?
@@ -31,11 +36,19 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDelega
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+#if APP_STORE
+        if ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil { return }
+        tips = CoffeePanel()
+        coffee.target = self
+#endif
         options.delegate = self
         settings.target = self
         login.target = self
         options.addItem(settings)
         options.addItem(login)
+#if APP_STORE
+        options.addItem(coffee)
+#endif
         options.addItem(.separator())
         options.addItem(quit)
         item.button?.target = self
@@ -96,6 +109,9 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDelega
         source.setEventHandler { [weak self] in self?.sample() }
         timer = source
         previousRAM = metrics.ram()
+#if APP_STORE
+        history.append(ram: previousRAM)
+#endif
         render()
         startIntervals()
         source.activate()
@@ -114,9 +130,13 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDelega
     private func startIntervals() {
         guard let timer else { return }
         _ = metrics.cpu()
+#if APP_STORE
+        schedule = SamplingSchedule(start: .now() + .milliseconds(650), intervals: preferences.intervals)
+#else
         dashboard?.sampleProcesses()
         schedule = SamplingSchedule(start: .now() + .milliseconds(650), intervals: preferences.intervals,
                                     includeProcesses: dashboard != nil)
+#endif
         timer.schedule(deadline: schedule.deadline)
     }
 
@@ -124,16 +144,25 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDelega
         guard let timer else { return }
         let due = schedule.due()
         defer { timer.schedule(deadline: schedule.deadline, leeway: .milliseconds(150)) }
+#if !APP_STORE
         if due.processes { dashboard?.sampleProcesses() }
+#endif
         guard due.cpu || due.ram else { return }
-        let cpu = due.cpu ? (metrics.cpu() ?? previousCPU) : previousCPU
+        let newCPU = due.cpu ? metrics.cpu() : nil
+        let newRAM = due.ram ? metrics.ram() : nil
+        let cpu = newCPU ?? previousCPU
         if due.cpu && cpu == nil { schedule.retryFirstCPU() }
-        let ram = due.ram ? (metrics.ram() ?? previousRAM) : previousRAM
+        let ram = newRAM ?? previousRAM
         let changed = cpu?.percent != previousCPU?.percent || ram?.percent != previousRAM?.percent
         previousCPU = cpu
         previousRAM = ram
         if changed { render() }
-        dashboard?.update(cpu: due.cpu ? cpu : nil, ram: due.ram ? ram : nil)
+#if APP_STORE
+        history.append(cpu: newCPU, ram: newRAM)
+        dashboard?.update(history: history)
+#else
+        dashboard?.update(cpu: newCPU, ram: newRAM)
+#endif
     }
 
     private var menuBar: MenuBarFormat {
@@ -165,6 +194,9 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDelega
         login.title = language.login
         settings.title = language.settings + "…"
         quit.title = language.quit
+#if APP_STORE
+        coffee.title = language.coffee + "…"
+#endif
         fonts = ReadingFonts(preferences.fonts)
         let font = fonts.menuLatin
         thermalLabels = preferences.personality.labels(in: language, custom: preferences.customThermal)
@@ -228,15 +260,38 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDelega
 
     private func showDashboard() {
         guard timer != nil, let placement else { return }
+#if APP_STORE
+        let interval = preferences.intervals.cpu
+#else
+        let interval = preferences.intervals.processes
+#endif
         let view = DashboardPanel(anchor: placement.anchor, screen: placement.screen, options: options,
                                   language: language, thermal: thermal, labels: thermalLabels,
-                                  processInterval: preferences.intervals.processes, fonts: fonts) { [weak self] in
+                                  processInterval: interval,
+                                  processLimits: preferences.processLimits, fonts: fonts) { [weak self] in
             self?.showSettings()
         }
+#if APP_STORE
+        view.update(history: history)
+#else
         view.update(cpu: previousCPU, ram: previousRAM)
+#endif
         present(view)
+#if !APP_STORE
         startIntervals()
+#endif
     }
+
+#if APP_STORE
+    func applicationDidBecomeActive(_ notification: Notification) {
+        tips?.recover()
+    }
+
+    @objc private func showCoffee() {
+        closePanel()
+        tips?.show(language: language)
+    }
+#endif
 
     @objc private func showSettings() {
         guard timer != nil, let placement else { return }

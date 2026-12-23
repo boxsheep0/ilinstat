@@ -32,8 +32,8 @@
 
 ## 读数也能玩
 
-点击主面板的手柄图标，去苹记冰室喝杯奶茶，在跑马地 CPU 杯里挑一匹马，或听内存占用前五名合奏一首八音盒小曲。
+点击主面板的手柄图标，去苹记冰室喝杯奶茶，在跑马地 CPU 杯里挑一匹马，或听内存占用前 5 至 10 名合奏一首带低音和和弦的八音盒小曲。
 
-<img src="Assets/playground-zh-Hans.jpg" width="870" alt="苹记冰室的奶茶单、跑马地 CPU 杯和内存五重奏乐谱">
+<img src="Assets/playground-zh-Hans.jpg" width="870" alt="苹记冰室的奶茶单、跑马地 CPU 杯和内存八音盒">
 
 [自定义菜单栏](docs/GUIDE.zh-Hans.md#自定义菜单栏) · [从源代码编译](docs/GUIDE.zh-Hans.md#从源代码编译) · [开发](docs/GUIDE.zh-Hans.md#开发)

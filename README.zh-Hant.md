@@ -32,8 +32,8 @@
 
 ## 讀數也能玩
 
-按主面板的手掣圖示，到蘋記冰室歎杯奶茶，在跑碼地 CPU 盃揀匹馬，或聽 RAM 前五名合奏一首八音盒小曲。
+按主面板的手掣圖示，到蘋記冰室歎杯奶茶，在跑碼地 CPU 盃揀匹馬，或聽 RAM 前 5 至 10 名合奏一首有低音和和弦的八音盒小曲。
 
-<img src="Assets/playground-zh-Hant.jpg" width="870" alt="蘋記冰室的奶茶單、跑碼地 CPU 盃和記憶體五重奏樂譜">
+<img src="Assets/playground-zh-Hant.jpg" width="870" alt="蘋記冰室的奶茶單、跑碼地 CPU 盃和記憶體八音盒">
 
 [自訂選單列](docs/GUIDE.zh-Hant.md#自訂選單列) · [從原始碼編譯](docs/GUIDE.zh-Hant.md#從原始碼編譯) · [開發](docs/GUIDE.zh-Hant.md#開發)
