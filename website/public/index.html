@@ -11,7 +11,8 @@
   <link rel="preload" href="/fonts/dm-sans.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="preload" href="/fonts/pixelify-sans.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="/style.css">
-  <script defer src="/app.js"></script>
+  <link rel="modulepreload" href="/language.mjs">
+  <script type="module" src="/app.js"></script>
 </head>
 <body>
   <svg width="0" height="0" class="defs" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
@@ -45,9 +46,9 @@
       <h1><span id="line1">Your Mac</span><br><span id="line2">speaks </span><em id="punch">cat.</em></h1>
       <p class="pitch" id="pitch">CPU, RAM, and heat in your menu bar. Pick one of seven personalities and find out what your Mac really thinks of those 47 tabs.</p>
       <div class="actions">
-        <a class="download" href="/download">
-          <svg viewBox="0 0 24 24" width="23" height="23" aria-hidden="true" fill="currentColor"><path d="M17.8 1a5.6 5.6 0 0 1-1.32 3.93 4.92 4.92 0 0 1-3.83 1.82 5.3 5.3 0 0 1 1.4-3.79A6.18 6.18 0 0 1 17.8 1ZM21 8.75a5.2 5.2 0 0 0-2.5 4.43c0 2.39 1.56 4.07 3.11 4.7a14.6 14.6 0 0 1-2.27 4.03c-.94 1.13-1.76 1.97-3.11 1.97-1.27 0-1.76-.83-3.63-.83s-2.48.83-3.67.83c-1.34 0-2.29-1-3.2-2.2C3.57 18.75 1.4 13.34 3.61 9.57a5.9 5.9 0 0 1 5-3.07c1.36 0 2.94.9 3.83.9.88 0 2.65-1.08 4.36-1.03A5.45 5.45 0 0 1 21 8.75Z" transform="translate(0 -.5) scale(.97)"/></svg>
-          <span id="download">Download for Mac</span>
+        <a class="download" href="https://github.com/boxsheep0/ilinstat/releases/latest">
+          <span id="download">Download on GitHub</span>
+          <svg class="i" aria-hidden="true"><use href="#external"/></svg>
         </a>
         <span class="requirements"><b id="free">Free · macOS 13+</b><span id="chip">Apple silicon &amp; Intel</span></span>
       </div>

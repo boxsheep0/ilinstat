@@ -4,6 +4,5 @@
   "workers_dev": false,
   "preview_urls": false,
   "routes": [{ "pattern": "stat.ilin.app", "custom_domain": true }],
-  "main": "download.mjs",
   "assets": { "directory": "./public" }
 }

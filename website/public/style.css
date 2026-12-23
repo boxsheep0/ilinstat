@@ -72,7 +72,7 @@ em { font: 700 1.07em/.94 Pixel, monospace; color: var(--violet); letter-spacing
   font-size: 18px; font-weight: 700; letter-spacing: -.025em;
   transition: background .16s, transform .16s;
 }
-.download svg { margin-top: -3px }
+.download .i { width: 1.1em; height: 1.1em }
 .requirements { display: grid; font-size: 14px; line-height: 1.5; letter-spacing: -.015em; color: var(--muted) }
 .requirements b { color: var(--ink); font-weight: 700 }
 .notice { font-size: 13px; margin-top: 12px; color: var(--muted) }
@@ -192,8 +192,7 @@ footer { border-top: 1px solid var(--line); padding: 22px 0 26px; font-size: 14p
   :lang(zh) h1 { font-size: 14.5vw }
   .demo { max-width: 360px }
   .actions { gap: 12px }
-  .download { padding: 0 15px; min-height: 50px; border-radius: 14px; gap: 8px }
-  .download svg { width: 19px }
+  .download { padding: 0 14px; min-height: 50px; border-radius: 14px; gap: 7px; font-size: 15px }
   .requirements { font-size: 12px }
   .mode, #heat { padding-inline: 9px; gap: 6px; font-size: 13px; min-height: 44px }
   .mode .chevron { margin-left: 0 }
