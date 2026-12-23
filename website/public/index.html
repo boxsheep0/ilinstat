@@ -1,0 +1,175 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>ilinstat — Your Mac speaks cat.</title>
+  <meta name="description" content="CPU, memory and heat in your Mac’s menu bar. Seven thermal personalities, one free Mac app. Try the demo.">
+  <meta name="theme-color" content="#fbfaf5">
+  <link rel="canonical" href="https://stat.ilin.app/">
+  <link rel="icon" type="image/png" href="/icon.png">
+  <link rel="preload" href="/fonts/dm-sans.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="/fonts/pixelify-sans.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="/style.css">
+  <script defer src="/app.js"></script>
+</head>
+<body>
+  <svg width="0" height="0" class="defs" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+    <symbol id="down" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
+    <symbol id="external" viewBox="0 0 24 24"><path d="M5 19 19 5M6 5h13v13"/></symbol>
+    <symbol id="language" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9.75"/><ellipse cx="12" cy="12" rx="4.2" ry="9.75"/><path d="M3 12h18"/></symbol>
+    <symbol id="fire" viewBox="0 0 24 24"><path d="M13 2c.5 6-4 7-3 11-2-.7-3-2.7-3-5-2 2-3 5-2 8a7.5 7.5 0 0 0 14.5-2c0-5-3.5-10-6.5-12Z"/><path d="M10 21c-1.5-3.5 2-4 3-7 3 3.5 2 5.5 1 7"/></symbol>
+    <symbol id="cool" viewBox="0 0 24 24"><path d="M12 2v20m-3-17 3 3 3-3m-6 14 3-3 3 3M3 7l18 10m-17-6 4-1-1-4m10 12-1-4 4-1M3 17 21 7m-17 6 4 1-1 4m10-12-1 4 4 1"/></symbol>
+    <symbol id="note" viewBox="0 0 24 24"><path d="M9 17V6l12-2v11M9 10l12-2"/><ellipse fill="currentColor" cx="6" cy="17.5" rx="3" ry="2.5"/><ellipse fill="currentColor" cx="18" cy="15.5" rx="3" ry="2.5"/></symbol>
+    <symbol id="stop" viewBox="0 0 24 24"><rect width="13" height="13" x="5.5" y="5.5" rx="2" fill="currentColor"/></symbol>
+    <symbol id="cat" viewBox="0 0 24 24"><path d="M3 10V3l6 3a13 13 0 0 1 6 0l6-3v7c4 14-22 14-18 0Z"/><path d="M8 11v1m8-1v1m-5 3h2"/></symbol>
+  </svg>
+
+  <header>
+    <div class="brand"><img src="/icon.png" alt="" width="48" height="48">ilinstat</div>
+    <nav>
+      <a href="https://github.com/boxsheep0/ilinstat">GitHub <svg class="i"><use href="#external"/></svg></a>
+      <label class="select language">
+        <svg class="i"><use href="#language"/></svg>
+        <span id="locale">English</span><svg class="i chevron"><use href="#down"/></svg>
+        <select id="lang" aria-label="Language">
+          <option value="en" lang="en">English</option>
+          <option value="zh-Hant" lang="zh-Hant">繁體中文</option>
+          <option value="zh-Hans" lang="zh-Hans">简体中文</option>
+        </select>
+      </label>
+    </nav>
+  </header>
+  <main>
+    <section class="intro">
+      <h1><span id="line1">Your Mac</span><br><span id="line2">speaks </span><em id="punch">cat.</em></h1>
+      <p class="pitch" id="pitch">CPU, RAM, and heat in your menu bar. Pick one of seven personalities and find out what your Mac really thinks of those 47 tabs.</p>
+      <div class="actions">
+        <a class="download" href="/download">
+          <svg viewBox="0 0 24 24" width="23" height="23" aria-hidden="true" fill="currentColor"><path d="M17.8 1a5.6 5.6 0 0 1-1.32 3.93 4.92 4.92 0 0 1-3.83 1.82 5.3 5.3 0 0 1 1.4-3.79A6.18 6.18 0 0 1 17.8 1ZM21 8.75a5.2 5.2 0 0 0-2.5 4.43c0 2.39 1.56 4.07 3.11 4.7a14.6 14.6 0 0 1-2.27 4.03c-.94 1.13-1.76 1.97-3.11 1.97-1.27 0-1.76-.83-3.63-.83s-2.48.83-3.67.83c-1.34 0-2.29-1-3.2-2.2C3.57 18.75 1.4 13.34 3.61 9.57a5.9 5.9 0 0 1 5-3.07c1.36 0 2.94.9 3.83.9.88 0 2.65-1.08 4.36-1.03A5.45 5.45 0 0 1 21 8.75Z" transform="translate(0 -.5) scale(.97)"/></svg>
+          <span id="download">Download for Mac</span>
+        </a>
+        <span class="requirements"><b id="free">Free · macOS 13+</b><span id="chip">Apple silicon &amp; Intel</span></span>
+      </div>
+      <p class="notice"><span id="warning">Not notarized by Apple.</span> <a id="guide" href="https://github.com/boxsheep0/ilinstat/blob/main/docs/GUIDE.md#install"><span id="install">Installation guide</span> <svg class="i"><use href="#external"/></svg></a></p>
+    </section>
+    <section class="demo" aria-label="Interactive demo" data-level="0">
+      <div class="art">
+        <svg class="machine" viewBox="0 0 144 118" fill="currentColor" shape-rendering="crispEdges" aria-hidden="true">
+  <defs>
+    <path id="star" d="M4 0h2v3h1v1h3v2H7v1H6v3H4V7H3V6H0V4h3V3h1z"/>
+    <path id="z" d="M0 0h6v2H5v1H4v1H3v1h3v2H0V5h1V4h1V3h1V2H0z"/>
+    <path id="wave" d="M2 0h2v4H3v2H2v3h1v2h1v3H2v-2H1v-2H0V5h1V3h1z"/>
+    <path id="paw" d="M1 3V1h2V0h7v1h2v2h1v7h-1v2h-2v1H3v-1H1v-2H0V3Z"/>
+    <g id="mitt">
+      <use href="#paw"/>
+      <path fill="#ffb44b" d="M2 0h9v9h-1v2H3V9H2Z"/>
+      <path fill="#fff1cc" d="M2 6h1V5h7v1h1v3h-1v2H3V9H2Z"/>
+      <path fill="#c18557" d="M4 9h1v2H4zm4 0h1v2H8z"/>
+    </g>
+  </defs>
+
+  <!-- Desktop shadow and little sparkles -->
+  <path fill="#dfdce2" d="M13 112h12v-2h95v2h11v2h-8v1H23v-1H13z"/>
+  <path fill="#c6c1ce" d="M26 112h93v2H26z"/>
+  <g class="spark" fill="#7960ed">
+    <use href="#star" transform="translate(5 57) scale(1.15)"/>
+    <use href="#star" transform="translate(128 78) scale(.8)"/>
+  </g>
+  <g class="spark late" fill="#ffaf30">
+    <use href="#star" transform="translate(125 26) scale(1.25)"/>
+    <use href="#star" transform="translate(15 49) scale(.5)"/>
+  </g>
+  <!-- Base, case and its highlights -->
+  <path d="M29 101h84v12H29z"/>
+  <path fill="#958f93" d="M31 102h80v9H31z"/>
+  <path fill="#e9deca" d="M32 108h74v3H32z"/>
+  <path d="M27 29h88v1h3v2h2v3h1v66h-1v3h-2v2h-3v1H27v-1h-3v-2h-2v-3h-1V35h1v-3h2v-2h3Z"/>
+  <path fill="#a79fa1" d="M27 31h87v1h3v2h1v2h1v64h-1v3h-3v2H27v-2h-3v-3h-1V36h1v-2h1v-2h2Z"/>
+  <path fill="#d4cabc" d="M27 31h87v1h2v3h1v63h-2v4h-3v1H27v-1h-2v-2h-2V36h1v-2h1v-2h2Z"/>
+  <path fill="#f4ead4" d="M26 33h86v1h2v65h-2v2H25V35h1Z"/>
+  <path fill="#fffcf0" d="M27 31h86v2H27v2h-2v64h-2V35h2v-2h2Z"/>
+  <path fill="#c1b5a8" d="M107 34h5v1h2v15h-2V38h-5zM32 35h50v4H32z"/>
+  <!-- Recessed CRT -->
+  <path fill="#9b9597" d="M33 36h75v1h3v2h2v3h1v42h-1v3h-2v2h-3v1H33v-1h-3v-2h-2v-3h-1V42h1v-3h2v-2h3Z"/>
+  <path fill="#fffcf1" d="M27 81h4v4h79v-4h4v4h-1v2h-2v2h-3v1H33v-1h-3v-2h-2v-3h-1Z"/>
+  <path d="M34 38h73v1h3v2h1v2h1v39h-1v3h-2v2h-3v1H34v-1h-3v-2h-1v-3h-1V43h1v-2h1v-2h3Z"/>
+  <path class="glass" d="M35 40h71v1h2v2h2v38h-1v3h-3v1H35v-1h-2v-2h-2V44h1v-2h3Z"/>
+  <path fill="#fff" opacity=".1" d="M35 41h71v1h2v1H35v2h-2v14h-1V44h1v-2h2z"/>
+  <path fill="#000" opacity=".21" d="M109 67h1v14h-1v3h-3v1H35v-1h-2v-2h73v-1h2v-2h1Z"/>
+  <!-- Drive slot, LED and speaker -->
+  <path fill="#fffdf3" d="M76 96h33v4H76zM31 94h6v6h-6z"/>
+  <path fill="#bcb1a5" d="M75 94h34v5H75zM30 93h7v6h-7z"/>
+  <path d="M76 95h33v3H76zM30 93h6v5h-6zM103 100h5v1h-5Z"/>
+  <path class="led" d="M31 94h4v3h-4z"/>
+  <path fill="#89828b" d="M41 94h2v5h-2zm4 0h2v5h-2zm4 0h2v5h-2zm4 0h2v5h-2zm4 0h2v5h-2zm4 0h2v5h-2z"/>
+  <!-- Tabby, belly and curled tail -->
+  <g class="tabby">
+    <path d="M60 30V18h6v-3h6v-2h6v-1h12v1h6v2h5v3h4v3h2v4h3v3h2v3Z"/>
+    <path fill="#ffa237" d="M62 29v-9h7v-3h4v-2h6v-1h10v1h6v2h5v3h3v3h2v5h2v1Z"/>
+    <path fill="#ffca6a" d="M68 23v-4h4v-2h3v-2h4v-1h10v1h6v2h-6v-1h-9v1h-4v2h-3v4z"/>
+    <path fill="#df6e25" d="M80 14h4v5h-1v2h-3zm9 1h4v4h1v3h-4v-3h-1zm9 3h2v2h3v3h-3v-2h-2zM69 26h35v3H69z"/>
+    <g class="tail">
+      <path d="M96 23h8v1h4v2h4v2h2v4h2v9h-2v4h-2v3h-5v2h-6v-2h-2v-6h2v-2h3v-4h-1v-2h-4v-2h-6v-2h-3v-5h6Z"/>
+      <path fill="#ffac45" d="M94 25h9v1h4v2h4v2h2v3h1v7h-2v4h-2v2h-4v2h-4v-2h-1v-3h3v-2h2v-6h-2v-3h-4v-2h-6v-2h-2v-3z"/>
+      <path fill="#dc6a22" d="M98 25h4v2h-2v3h-3v-3h1zm7 4h2v-1h4v2h-2v1h-2v2h-3v-2h1zm1 6h4v-1h4v4h-8z"/>
+      <path fill="#ffedc7" d="M106 40h3v1h3v3h-2v2h-4v2h-4v-2h-1v-3h3v-2h2z"/>
+    </g>
+    <path d="M37 16V5h1V3h5v1h3v2h3v2h3v1h11V8h3V6h3V4h3V3h5v2h1v11h1v3h2v8h-2v3h-3v2h-4v1H43v-1h-4v-2h-3v-3h-2v-8h2v-3z"/>
+    <path fill="#ffb045" d="M39 17V5h4v1h2v2h3v2h3v1h13v-1h3V8h3V6h3V5h3v12h1v3h2v6h-2v3h-3v1h-4v1H44v-1h-3v-1h-3v-3h-2v-6h2v-3z"/>
+    <path fill="#ff8061" d="M41 8h2v2h2v2h2v1h-3v2h-3zm33 0h-2v2h-2v2h-2v1h3v2h3z"/>
+    <path fill="#dd6d25" d="M50 11h3v4h-3zm6 0h3v6h-3zm6 0h3v4h-3zM36 20h5v2h-5zm0 4h4v2h-4zm38-4h5v2h-5zm1 4h4v2h-4z"/>
+    <path fill="#fff1cd" d="M40 27h6v-2h5v-1h13v1h5v2h6v2h-2v1h-3v1H45v-1h-4v-1h-1z"/>
+    <path fill="#f58452" d="M42 24h5v2h-5zm26 0h5v2h-5z"/>
+    <g class="sleepy">
+      <path d="M44 20h2v2h4v-2h2v3h-2v1h-4v-1h-2zm19 0h2v2h4v-2h2v3h-2v1h-4v-1h-2z"/>
+    </g>
+    <path class="awake" d="M46 19h4v6h-4zm19 0h4v6h-4z"/>
+    <path class="panic" d="M44 18h3v2h2v1h2v3h-3v1h-4v-2h3v-2h-3zm27 0h-3v2h-2v1h-2v3h3v1h4v-2h-3v-2h3z"/>
+    <path class="smile" d="M56 23h3v2h-1v1h3v-1h1v2h-1v1h-3v-1h-1v1h-3v-1h-1v-2h1v1h3v-1h-1z"/>
+    <g class="yell"><path d="M54 24h7v2h1v4h-1v2h-7v-2h-1v-4h1z"/><path fill="#ff886e" d="M55 28h5v2h-5z"/></g>
+    <path d="M30 21h5v1h-5zm1 6h4v1h-4zm49-6h5v1h-5zm0 6h4v1h-4z"/>
+    <use href="#mitt" x="36" y="28"/>
+    <use href="#mitt" x="67" y="28"/>
+  </g>
+  <g class="dream" fill="#8065d7"><use href="#z" x="24" y="10"/><use href="#z" transform="translate(13 0) scale(1.25)"/></g>
+  <g class="steam" fill="#ff6c32"><use href="#wave" x="16" y="9"/><use href="#wave" x="24" y="3"/><use href="#wave" x="113" y="6"/></g>
+</svg>
+        <div class="screen">
+          <div class="meters" dir="ltr">
+            <span>CPU <b id="cpu">12%</b></span>
+            <span>RAM <b id="ram">54%</b></span>
+          </div>
+          <output aria-live="polite" aria-atomic="true">
+            <strong id="word">Meow</strong>
+            <span class="state"><span id="temperature">Normal</span></span>
+          </output>
+        </div>
+      </div>
+      <div class="controls">
+        <label class="select mode">
+          <svg class="i"><use href="#cat"/></svg><span id="personality">Cat Mode</span><svg class="i chevron"><use href="#down"/></svg>
+          <select id="mode" aria-label="Personality"></select>
+        </label>
+        <button id="heat" type="button"><svg class="i"><use href="#fire"/></svg><span id="raise">Heat it up</span></button>
+      </div>
+      <p id="demoLabel">Demo only. No Macs were harmed.</p>
+    </section>
+  </main>
+  <footer>
+    <button type="button" id="listen" aria-pressed="false">
+      <svg class="i"><use href="#note"/></svg><span id="play">Play a song made of RAM</span>
+      <span class="equalizer" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span>
+    </button>
+    <audio id="audio" preload="none" src="/music-box.wav"></audio>
+    <div class="links">
+      <a id="dashboard" aria-haspopup="dialog" href="https://github.com/boxsheep0/ilinstat/blob/main/Assets/dashboard-en.jpg"><span id="preview">See the dashboard</span></a>
+      <a href="https://github.com/boxsheep0/ilinstat/blob/main/docs/PRIVACY.md"><span id="privacy">Privacy</span> <svg class="i"><use href="#external"/></svg></a>
+    </div>
+  </footer>
+  <dialog id="panel" aria-labelledby="preview">
+    <form method="dialog"><button id="close" aria-label="Close">×</button></form>
+    <img id="shot" alt="" width="928" height="1236">
+  </dialog>
+</body>
+</html>

@@ -10,7 +10,7 @@
 <p align="center"><img src="Assets/menu-bar.png" width="360" alt="Menu bar readings in light and dark mode, with numbers, rings, bars and a little Meow"></p>
 
 <p align="center">
-  <strong><a href="https://github.com/boxsheep0/ilinstat/releases/latest">Download for Mac</a></strong> · <a href="docs/GUIDE.md">Installation &amp; help</a><br>
+  <strong><a href="https://github.com/boxsheep0/ilinstat/releases/latest">Download for Mac</a></strong> · <a href="https://stat.ilin.app/?lang=en">Try the demo</a> · <a href="docs/GUIDE.md">Installation &amp; help</a><br>
   macOS 13+ · Apple silicon &amp; Intel · Works offline
 </p>
 

@@ -6,3 +6,6 @@ dist/
 .swiftpm/
 .codex/
 .DS_Store
+
+# Local Wrangler account and preview cache
+.wrangler/

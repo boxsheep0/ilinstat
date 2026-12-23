@@ -10,7 +10,7 @@
 <p align="center"><img src="Assets/menu-bar.png" width="360" alt="淺色和深色選單列，以數字、圓環、長條和貓語顯示讀數"></p>
 
 <p align="center">
-  <strong><a href="https://github.com/boxsheep0/ilinstat/releases/latest">下載 Mac 版</a></strong> · <a href="docs/GUIDE.zh-Hant.md">安裝與使用說明</a><br>
+  <strong><a href="https://github.com/boxsheep0/ilinstat/releases/latest">下載 Mac 版</a></strong> · <a href="https://stat.ilin.app/?lang=zh-Hant">線上試玩</a> · <a href="docs/GUIDE.zh-Hant.md">安裝與使用說明</a><br>
   macOS 13 或以上 · Apple 晶片及 Intel · 離線運作
 </p>
 

@@ -10,7 +10,7 @@
 <p align="center"><img src="Assets/menu-bar.png" width="360" alt="浅色和深色菜单栏，用数字、圆环、条形图和猫语显示读数"></p>
 
 <p align="center">
-  <strong><a href="https://github.com/boxsheep0/ilinstat/releases/latest">下载 Mac 版</a></strong> · <a href="docs/GUIDE.zh-Hans.md">安装与使用说明</a><br>
+  <strong><a href="https://github.com/boxsheep0/ilinstat/releases/latest">下载 Mac 版</a></strong> · <a href="https://stat.ilin.app/?lang=zh-Hans">在线试玩</a> · <a href="docs/GUIDE.zh-Hans.md">安装与使用说明</a><br>
   macOS 13 或更高版本 · Apple 芯片和 Intel · 离线运行
 </p>
 
