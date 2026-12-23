@@ -1,0 +1,73 @@
+# ilinstat 指南
+
+[← ilinstat](../README.zh-Hant.md) · [English](GUIDE.md) · **繁體中文** · [简体中文](GUIDE.zh-Hans.md)
+
+[安裝](#安裝) · [設定](#自訂選單列) · [讀數](#看懂讀數) · [遊樂場](#遊樂場) · [從原始碼編譯](#從原始碼編譯) · [開發](#開發)
+
+## 安裝
+
+同一個版本支援 Apple 晶片及 Intel Mac，需要 macOS 13 或以上。macOS 26 起使用 Liquid Glass。
+
+1. 前往[最新版本](https://github.com/boxsheep0/ilinstat/releases/latest)，在 **Assets** 下載檔名以 `macOS-universal.zip` 結尾的檔案。
+2. 連按兩下 ZIP 解壓縮。如要更新，先從選單列結束舊版 ilinstat。
+3. 將 `ilinstat.app` 移到自己的「應用程式」資料夾（`~/Applications`）並開啟。讀數會出現在選單列。
+
+下載版採用 ad hoc 簽署，未經 Apple 公證。如 macOS 阻止 App 開啟，請參閱 [Apple 的安全開啟指引](https://support.apple.com/zh-hk/102445)。你也可以[在自己的 Mac 上編譯](#從原始碼編譯)。
+
+## 自訂選單列
+
+點一下讀數打開[主面板](../Assets/dashboard-zh-Hant.jpg)，再按齒輪進入「設定」。變更即時生效，並儲存在本機。按 Esc 關閉面板。
+
+| 想改甚麼 | 到哪裡改 |
+| --- | --- |
+| Mac 熱起來時說甚麼 | 在「性格」選一款，或選「自訂」為每級填入最多 10 個字或 Emoji。留空會沿用該級標準名稱。 |
+| 選單列顯示方式 | CPU 和 RAM 可分別選用百分比、圓環、直條或橫條。「精簡選單列」會隱藏標籤。「熱況」選「文字」可顯示性格用詞，選「圖示」則顯示微風、熱浪或火焰。 |
+| 語言與字體 | 預設跟隨 macOS，也可選英文、繁體中文或簡體中文。選單列和主面板的[西文及中日韓字體](../Assets/fonts.png)可以分開設定。 |
+| 更新頻率 | 「更新間隔」可為 CPU、RAM 和程序排行分別選擇 1 至 60 秒的間隔，預設依次為 2、5 和 2 秒。 |
+
+右鍵點選讀數或按 **⋯**，可切換「登入時開啟」或結束 ilinstat。
+
+## 看懂讀數
+
+圓環中央顯示總使用率。CPU 和 RAM 各有一份排行榜，最多列出五個程序。將游標停在程序名稱上可查看全名和程序編號（PID）。
+
+- **CPU** 分為使用者、系統和閒置時間。所有核心加起來算作 100%。首次排行需取樣兩次。
+- **RAM** 估算 App、鎖定和壓縮記憶體用量，扣除檔案快取。程序按記憶體佔用量排名，數值加起來會與整機總量有別。
+- **熱況** 由 macOS 回報，代表整部 Mac 的狀態。將游標停在選單列或主面板的熱況上，即可查看實際熱況，VoiceOver 也會讀出來。這裡顯示四個級別，沒有攝氏度數。
+
+ilinstat 離線運作，不保存程序歷史。只有面板開啟時才會取樣程序。macOS 會隱藏部分程序，但整機總量仍包括它們。螢幕休眠時暫停取樣。
+
+## 遊樂場
+
+按主面板頂端的遊戲手掣，三款遊戲都用主面板的即時讀數。按左上角的箭嘴返回排行。
+
+- **蘋記冰室**按實際熱況送上凍檸茶、絲襪奶茶、菠蘿油或臘腸煲仔飯。CPU 榜首做主廚，RAM 榜首霸位。選擇熱況試餐，按「即時」回到實況。
+- **跑碼地 CPU 盃**讓你從五匹馬揀一匹。下一次 CPU 取樣決勝，榜外程序也可能爆冷。離開即取消賽事，目前及最佳連勝次數只存於本機。
+- **記憶體五重奏**把 RAM 前五名變成音樂。程序名稱決定音高，佔用越多，延音越長。按「播放」才會發聲，切頁或關閉面板即停。
+
+## 從原始碼編譯
+
+需要包含 macOS 26 或更新 SDK 的 Xcode 或 Command Line Tools。在「終端機」執行以下指令。
+
+```sh
+git clone https://github.com/boxsheep0/ilinstat.git
+cd ilinstat
+./script/build_and_run.sh --install
+```
+
+腳本會編譯、簽署並啟動 `~/Applications/ilinstat.app`。如要同時啟用「登入時開啟」，請改用 `--install-login`。
+
+## 開發
+
+在專案根目錄執行以下指令。
+
+```sh
+swift test --disable-xctest
+./script/build_and_run.sh --build
+```
+
+- `--build` 產生 `dist/ilinstat.app`，不會啟動 App。
+- `--verify` 會結束執行中的版本，啟動本機建置並檢查選單列排版。
+- `--package` 會建立及驗證通用版 ZIP，並在 `dist/` 產生 SHA-256 校驗檔。
+
+發佈時，在 [Info.plist](../Info.plist) 提高 `CFBundleShortVersionString`（主版號.次版號.修訂號）和 `CFBundleVersion`。升版變更進入 `main` 後，[GitHub Actions](../.github/workflows/release.yml) 會執行測試、驗證兩種架構並發佈。如未能分配 Intel 主機，可在 `main` 重跑 **Release**，並勾選 Apple silicon 選項。

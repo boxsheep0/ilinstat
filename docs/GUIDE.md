@@ -1,0 +1,73 @@
+# ilinstat guide
+
+[← ilinstat](../README.md) · **English** · [繁體中文](GUIDE.zh-Hant.md) · [简体中文](GUIDE.zh-Hans.md)
+
+[Install](#install) · [Settings](#make-it-yours) · [Readings](#understand-the-readings) · [Playground](#playground) · [Build from source](#build-from-source) · [Development](#development)
+
+## Install
+
+One download works on Apple silicon and Intel Macs running macOS 13 or later. Liquid Glass is available on macOS 26 and later.
+
+1. Open the [latest release](https://github.com/boxsheep0/ilinstat/releases/latest). Under **Assets**, download the file ending in `macOS-universal.zip`.
+2. Double-click the ZIP. If you’re updating, quit ilinstat from the menu bar first.
+3. Move `ilinstat.app` to your Applications folder (`~/Applications`) and open it. Look for the readings in the menu bar.
+
+The download is ad hoc signed and hasn’t been notarized by Apple. If macOS blocks it, read [Apple’s guidance on opening apps safely](https://support.apple.com/en-us/102445). You can also [build it on your Mac](#build-from-source).
+
+## Make it yours
+
+Click the readings to open the [dashboard](../Assets/dashboard-en.jpg). Click the gear for **Settings**. Changes apply immediately and are saved on your Mac. Press Esc to close the panel.
+
+| To change | Choose |
+| --- | --- |
+| What your Mac says when it heats up | **Personality**. Pick a preset or enter up to 10 characters or emoji per state in **Custom**. Blank entries use the standard wording. |
+| What appears in the menu bar | Choose a percentage, ring or bar for CPU and RAM separately. **Compact menu bar** hides the labels. **Thermal state → Text** shows your words. **Icon** shows wind, heat waves or flames. |
+| Language and type | Follow macOS or pick English, Traditional Chinese or Simplified Chinese. Choose separate [Latin and CJK fonts](../Assets/fonts.png) for the menu bar and dashboard. |
+| How often readings change | **Update intervals** lets you set CPU, RAM and rankings separately, from 1 to 60 seconds. Defaults are 2, 5 and 2 seconds respectively. |
+
+Right-click the readings or click **⋯** to toggle **Open at Login** or quit.
+
+## Understand the readings
+
+Each ring shows total usage in the middle. The two lists show up to five processes each. Hover over a name to see its full name and process ID.
+
+- **CPU** splits time into user, system and idle. All cores together count as 100%. The first ranking needs two samples.
+- **RAM** estimates app, wired and compressed memory, excluding the file cache. Individual processes are ranked by memory footprint, so the figures won’t add up to the total.
+- **Thermal state** comes from macOS and describes the whole Mac. Hover over the menu bar or dashboard’s thermal label for the actual state. VoiceOver reads it too. macOS reports four levels here, without a temperature in degrees.
+
+ilinstat works offline and keeps no process history. It checks processes only while the panel is open. macOS hides some processes, but they still count toward system totals. Sampling pauses when the display sleeps.
+
+## Playground
+
+Click the game controller in the dashboard. The games use the same live readings. The back arrow returns to the rankings.
+
+- **蘋記冰室** serves iced lemon tea, milk tea, a buttered pineapple bun or claypot rice according to the actual thermal state. The CPU leader cooks and the RAM leader hogs a seat. Preview any dish, then choose **Live**.
+- **Happy Valley CPU Cup** lets you pick one of five runners. The next CPU reading decides the winner, even if a newcomer beats them all. Leaving cancels the race. Your current and best streaks stay on your Mac.
+- **Memory Quintet** turns the top five memory users into music. Names set pitch and memory use sets note length. Press **Play** to listen. Switching tabs or closing the panel stops playback.
+
+## Build from source
+
+You’ll need Xcode or Command Line Tools with the macOS 26 SDK or later. In Terminal, run the following commands.
+
+```sh
+git clone https://github.com/boxsheep0/ilinstat.git
+cd ilinstat
+./script/build_and_run.sh --install
+```
+
+The script builds, signs and launches `~/Applications/ilinstat.app`. Use `--install-login` to also enable Open at Login.
+
+## Development
+
+Run these commands from the repository root.
+
+```sh
+swift test --disable-xctest
+./script/build_and_run.sh --build
+```
+
+- `--build` creates `dist/ilinstat.app` without launching it.
+- `--verify` stops the running copy, launches the local build and checks the menu bar layout.
+- `--package` builds and verifies the universal ZIP and writes a SHA-256 checksum in `dist/`.
+
+To publish, increase `CFBundleShortVersionString` (major.minor.patch) and `CFBundleVersion` in [Info.plist](../Info.plist). When the version increase reaches `main`, [GitHub Actions](../.github/workflows/release.yml) runs the tests, verifies both architectures and publishes the release. If an Intel runner is unavailable, retry the **Release** workflow on `main` with the Apple silicon option selected.

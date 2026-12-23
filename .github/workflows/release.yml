@@ -72,4 +72,4 @@ jobs:
           gh release create "v$VERSION" "$zip" "$zip.sha256" \
             --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
             --title "ilinstat $VERSION" --generate-notes \
-            --notes "For macOS 13 or later on Apple silicon and Intel. The app is ad hoc signed and has not been notarized by Apple. Gatekeeper may block it. [Build from source](https://github.com/$GITHUB_REPOSITORY/tree/v$VERSION#build-from-source)."
+            --notes "For macOS 13 or later on Apple silicon and Intel. The app is ad hoc signed and has not been notarized by Apple. Gatekeeper may block it. [Build from source](https://github.com/$GITHUB_REPOSITORY/blob/v$VERSION/docs/GUIDE.md#build-from-source)."
