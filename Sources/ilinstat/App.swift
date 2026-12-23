@@ -8,6 +8,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDelega
     private let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
     private var preferences = Preferences(defaults: .standard)
     private var graphics: MenuBarGraphics?
+    private var fonts = ReadingFonts()
     private var thermalLabels = ThermalLabels()
     private lazy var language = preferences.language.resolved()
     private let login = NSMenuItem(title: "", action: #selector(toggleLogin), keyEquivalent: "")
@@ -139,7 +140,12 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDelega
         let cpu = previousCPU?.percent
         let ram = previousRAM?.percent
         button.image = graphics?.image(cpu: cpu, ram: ram, thermal: thermal)
-        button.title = menuBar.title(cpu: cpu, ram: ram, thermal: thermal, graphics: graphics)
+        if fonts.usesSystem {
+            button.title = menuBar.title(cpu: cpu, ram: ram, thermal: thermal, graphics: graphics)
+        } else {
+            button.attributedTitle = menuBar.attributedTitle(cpu: cpu, ram: ram, thermal: thermal,
+                                                             graphics: graphics, fonts: fonts)
+        }
         let labeled = MenuBarFormat(language: language, compact: false)
         let reading = labeled.title(cpu: cpu, ram: ram, thermal: thermal)
         button.setAccessibilityLabel(reading)
@@ -151,7 +157,8 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDelega
         login.title = language.login
         settings.title = language.settings + "…"
         quit.title = language.quit
-        let font = NSFont.monospacedDigitSystemFont(ofSize: 12, weight: .medium)
+        fonts = ReadingFonts(preferences.fonts)
+        let font = fonts.menuLatin
         thermalLabels = preferences.personality.labels(in: language, custom: preferences.customThermal)
         graphics = MenuBarGraphics(preferences: preferences, font: font)
         if let button = item.button {
@@ -161,7 +168,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDelega
             button.imagePosition = graphics == nil ? .noImage : (preferences.thermalIcon ? .imageOnly : .imageLeft)
             button.imageScaling = .scaleNone
         }
-        item.length = menuBar.width(font: font, graphics: graphics)
+        item.length = menuBar.width(font: font, graphics: graphics, fonts: fonts)
         render()
     }
 
@@ -208,7 +215,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDelega
         guard timer != nil, let placement else { return }
         let view = DashboardPanel(anchor: placement.anchor, screen: placement.screen, options: options,
                                   language: language, thermal: thermal, labels: thermalLabels,
-                                  processInterval: preferences.intervals.processes) { [weak self] in
+                                  processInterval: preferences.intervals.processes, fonts: fonts) { [weak self] in
             self?.showSettings()
         }
         view.update(cpu: previousCPU, ram: previousRAM)
@@ -231,7 +238,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDelega
         let old = preferences
         preferences = updated
         preferences.save(to: .standard)
-        if old.language != updated.language || old.compactMenuBar != updated.compactMenuBar ||
+        if old.language != updated.language || old.fonts != updated.fonts || old.compactMenuBar != updated.compactMenuBar ||
             old.cpuStyle != updated.cpuStyle || old.ramStyle != updated.ramStyle ||
             old.thermalIcon != updated.thermalIcon || old.personality != updated.personality ||
             old.customThermal != updated.customThermal {

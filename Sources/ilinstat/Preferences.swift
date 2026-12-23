@@ -12,8 +12,14 @@ struct PollIntervals: Equatable {
     var processes = 2
 }
 
+struct FontSelection: Equatable, Sendable {
+    var latin: String?
+    var cjk: String?
+}
+
 struct Preferences: Equatable {
     var language: AppLanguage = .system
+    var fonts = FontSelection()
     var cpuStyle: UsageStyle = .percentage
     var ramStyle: UsageStyle = .percentage
     var thermalIcon = false
@@ -26,6 +32,8 @@ struct Preferences: Equatable {
 
     init(defaults: UserDefaults) {
         language = AppLanguage(rawValue: defaults.string(forKey: "language") ?? "") ?? .system
+        fonts.latin = defaults.string(forKey: "latinFont")
+        fonts.cjk = defaults.string(forKey: "cjkFont")
         cpuStyle = UsageStyle(rawValue: defaults.string(forKey: "cpuStyle") ?? "") ?? .percentage
         ramStyle = UsageStyle(rawValue: defaults.string(forKey: "ramStyle") ?? "") ?? .percentage
         thermalIcon = defaults.object(forKey: "thermalIcon") as? Bool ?? false
@@ -43,6 +51,8 @@ struct Preferences: Equatable {
 
     func save(to defaults: UserDefaults) {
         defaults.set(language.rawValue, forKey: "language")
+        defaults.set(fonts.latin, forKey: "latinFont")
+        defaults.set(fonts.cjk, forKey: "cjkFont")
         defaults.set(cpuStyle.rawValue, forKey: "cpuStyle")
         defaults.set(ramStyle.rawValue, forKey: "ramStyle")
         defaults.set(thermalIcon, forKey: "thermalIcon")

@@ -35,6 +35,11 @@ final class SettingsView: NSView, NSTextFieldDelegate {
     private let ramStyle = SettingPicker("ramStyle")
     private let thermalStyle = SettingPicker("thermalStyle")
     private let personality = SettingPicker("personality")
+    private let catalog = FontCatalog()
+    private let latin = SettingPicker("latinFont")
+    private let cjk = SettingPicker("cjkFont")
+    private let latinPreview = NSTextField(labelWithString: "")
+    private let cjkPreview = NSTextField(labelWithString: "")
     private let customHint = NSTextField(labelWithString: "")
     private let words = ThermalLabels.states.map { _ in NSTextField() }
     private let symbols = ThermalLabels.states.map { NSImageView(image: ThermalGlyph.image(for: $0)) }
@@ -46,7 +51,7 @@ final class SettingsView: NSView, NSTextFieldDelegate {
     init(preferences: Preferences, onChange: @escaping (Preferences) -> Void) {
         self.preferences = preferences
         self.onChange = onChange
-        super.init(frame: NSRect(x: 0, y: 0, width: PanelStyle.width, height: 596))
+        super.init(frame: NSRect(x: 0, y: 0, width: PanelStyle.width, height: 714))
 
         heading.font = .systemFont(ofSize: 17, weight: .semibold)
         heading.frame = NSRect(x: 22, y: 19, width: 205, height: 24)
@@ -74,14 +79,65 @@ final class SettingsView: NSView, NSTextFieldDelegate {
         addSubview(compact)
 
         addPersonality()
-        addSection(intervalSection, y: 438, height: 146)
+        addFonts()
+        addSection(intervalSection, y: 556, height: 146)
         for (index, picker) in pickers.enumerated() {
-            addPicker(picker, y: 469 + CGFloat(index) * 38)
+            addPicker(picker, y: 587 + CGFloat(index) * 38)
         }
         localize()
     }
 
     required init?(coder: NSCoder) { nil }
+
+    private func addFonts() {
+        let inset = PanelStyle.inset
+        addSubview(PanelStyle.group(in: NSRect(x: inset, y: 438, width: bounds.width - 2 * inset, height: 108)))
+        for (index, picker) in [latin, cjk].enumerated() {
+            addPicker(picker, y: 468)
+            let x = CGFloat(24 + 176 * index)
+            picker.caption.frame = NSRect(x: x + 2, y: 448, width: 162, height: 18)
+            picker.caption.font = .systemFont(ofSize: 12, weight: .semibold)
+            picker.frame = NSRect(x: x, y: 468, width: 168, height: 30)
+            let preview = picker === latin ? latinPreview : cjkPreview
+            preview.identifier = picker === latin ? .init("latinPreview") : .init("cjkPreview")
+            preview.frame = NSRect(x: x + 2, y: 506, width: 164, height: 28)
+            preview.usesSingleLineMode = true
+            addSubview(preview)
+        }
+    }
+
+    private func populateFonts(_ text: AppLanguage) {
+        func populate(_ picker: SettingPicker, label: String, families: [String], current: String?) {
+            picker.caption.stringValue = label
+            picker.setAccessibilityLabel(label)
+            picker.removeAllItems()
+            picker.addItem(withTitle: text.followSystem)
+            for family in families {
+                if !FontCatalog.favorites.contains(family),
+                   let last = picker.lastItem?.representedObject as? String, FontCatalog.favorites.contains(last) {
+                    picker.menu?.addItem(.separator())
+                }
+                let item = NSMenuItem(title: FontCatalog.displayName(family), action: nil, keyEquivalent: "")
+                item.representedObject = family
+                picker.menu?.addItem(item)
+                if current == family { picker.select(item) }
+            }
+            picker.toolTip = picker.titleOfSelectedItem
+        }
+        populate(latin, label: text.latinFont, families: catalog.latin, current: preferences.fonts.latin)
+        populate(cjk, label: text.cjkFont, families: catalog.cjk, current: preferences.fonts.cjk)
+        previewFonts()
+    }
+
+    private func previewFonts() {
+        let fonts = ReadingFonts(preferences.fonts)
+        for (field, sample) in [(latinPreview, "Aa  CPU 68%"), (cjkPreview, "漢字  かな  한글")] {
+            let preview = NSMutableAttributedString(attributedString: fonts.attributed(
+                sample, base: .systemFont(ofSize: 16), maxWidth: field.frame.width - 6, maxHeight: 25))
+            preview.addAttribute(.foregroundColor, value: NSColor.labelColor, range: NSRange(location: 0, length: preview.length))
+            field.attributedStringValue = preview
+        }
+    }
 
     private func addPersonality() {
         let inset = PanelStyle.inset
@@ -185,6 +241,7 @@ final class SettingsView: NSView, NSTextFieldDelegate {
     func localize() {
         let text = preferences.language.resolved()
         heading.stringValue = text.settings
+        populateFonts(text)
         compactLabel.stringValue = text.compactMenuBar
         compact.setAccessibilityLabel(text.compactMenuBar)
         done.title = text.done
@@ -220,6 +277,12 @@ final class SettingsView: NSView, NSTextFieldDelegate {
         if control === language {
             preferences.language = AppLanguage.allCases[index]
             localize()
+        } else if control === latin || control === cjk {
+            let family = control.selectedItem?.representedObject as? String
+            if control === latin { preferences.fonts.latin = family }
+            else { preferences.fonts.cjk = family }
+            control.toolTip = control.titleOfSelectedItem
+            previewFonts()
         } else if control === cpuStyle {
             preferences.cpuStyle = UsageStyle.allCases[index]
         } else if control === ramStyle {

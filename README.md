@@ -37,6 +37,7 @@ Click the readings to toggle the dashboard. Hover over a process to see its full
 Click the gear in the dashboard or right-click the readings and choose **Settings**. Changes apply immediately and persist across launches.
 
 - **Language** follows macOS by default. You can select English, 繁體中文 or 简体中文.
+- **Latin font** controls letters, numbers and percentages. **CJK font** controls Chinese, Japanese and Korean text. Preview each independently in Settings. Both default to the system font and apply to the menu bar and dashboard. Choose from installed fonts, with [eight favorites at the top](Assets/fonts.png). macOS supplies missing glyphs and emoji.
 - **Menu bar** lets you choose a percentage (default), ring, vertical bar or horizontal bar separately for CPU and RAM. Hover over any graphical display for exact readings.
 - **Thermal state** defaults to text in the menu bar. Choose **Icon** for a breeze (Normal), heat waves (Warm), a flame (Hot) or two flames (Critical).
 - **Personality** changes the thermal wording in the dashboard and in menu bar text. Try Cat Mode, Everything Is Fine, Steakhouse, After Dark, Corporate Life, Hong Kong Edition or This Is Fine. Standard is the default. Hover over the menu bar item or the dashboard's thermal reading for the actual macOS state. VoiceOver also reports it.

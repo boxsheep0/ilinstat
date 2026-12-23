@@ -57,6 +57,8 @@ enum AppLanguage: String, CaseIterable, Sendable {
     var quit: String { text("Quit ilinstat", "結束 ilinstat", "退出 ilinstat") }
     var settings: String { text("Settings", "設定", "设置") }
     var language: String { text("Language", "語言", "语言") }
+    var latinFont: String { text("Latin font", "西文字體", "西文字体") }
+    var cjkFont: String { text("CJK font", "中日韓字體", "中日韩字体") }
     var menuBar: String { text("Menu bar", "選單列", "菜单栏") }
     var thermal: String { text("Thermal state", "熱況", "发热状态") }
     var thermalText: String { text("Text", "文字", "文字") }

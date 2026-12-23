@@ -27,7 +27,7 @@ struct MenuBarGraphics {
         func meter(_ label: String, style: UsageStyle) -> CGRect {
             if !preferences.compactMenuBar { x += width(label) + 4 }
             let length: CGFloat = switch style {
-            case .percentage: width("100%")
+            case .percentage: ceil(MenuBarFormat.widestPercent(font: font, padded: false))
             case .ring: 16
             case .verticalBar: 8
             case .horizontalBar: 28

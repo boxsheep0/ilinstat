@@ -19,7 +19,7 @@ enum DashboardFormat {
 }
 
 // NSTextField normally derives its accessibility value from the visible string.
-private final class ThermalText: NSTextField {
+private final class ThermalText: ReadingLabel {
     var actual = ""
     override func accessibilityValue() -> String? { actual }
 }
@@ -29,8 +29,9 @@ final class DashboardView: NSView {
     private let ram: UsageSection
     private let language: AppLanguage
     private let labels: ThermalLabels
+    private let fonts: ReadingFonts
     private let thermalIcon = NSImageView()
-    private let thermalText = ThermalText(labelWithString: "")
+    private let thermalText = ThermalText("", font: .systemFont(ofSize: 17, weight: .semibold))
     private let options: NSMenu
     private let onSettings: () -> Void
     private let processInterval: Int
@@ -41,24 +42,25 @@ final class DashboardView: NSView {
     override var isFlipped: Bool { true }
 
     init(options: NSMenu, language: AppLanguage, thermal: ProcessInfo.ThermalState,
-         labels: ThermalLabels? = nil, processInterval: Int = 2, onSettings: @escaping () -> Void) {
+         labels: ThermalLabels? = nil, processInterval: Int = 2,
+         fonts: ReadingFonts = ReadingFonts(), onSettings: @escaping () -> Void) {
         self.options = options
         self.language = language
         self.processInterval = processInterval
+        self.fonts = fonts
         self.thermal = thermal
         self.labels = labels ?? ThermalPersonality.standard.labels(in: language)
         self.onSettings = onSettings
         cpu = UsageSection(title: "CPU", labels: language.cpuLabels,
-                           colors: [.systemBlue, .systemOrange, .tertiaryLabelColor], language: language)
+                           colors: [.systemBlue, .systemOrange, .tertiaryLabelColor], language: language, fonts: fonts)
         ram = UsageSection(title: "RAM", labels: language.ramLabels,
-                           colors: [.systemPurple, .systemTeal, .systemOrange], language: language)
+                           colors: [.systemPurple, .systemTeal, .systemOrange], language: language, fonts: fonts)
         let width = PanelStyle.width
         let height = UsageSection.size.height * 2 + 82
         super.init(frame: NSRect(x: 0, y: 0, width: width, height: height))
 
         thermalIcon.frame = NSRect(x: 21, y: 20, width: 24, height: 22)
         thermalIcon.setAccessibilityElement(false)
-        thermalText.font = .systemFont(ofSize: 17, weight: .semibold)
         thermalText.usesSingleLineMode = true
         thermalText.identifier = .init("thermalState")
         addSubview(thermalIcon)
@@ -74,6 +76,10 @@ final class DashboardView: NSView {
         activity.imagePosition = .imageTrailing
         activity.usePanelStyle()
         activity.font = .systemFont(ofSize: 12, weight: .medium)
+        if !fonts.usesSystem {
+            activity.attributedTitle = fonts.attributed(language.activityMonitor, base: .systemFont(ofSize: 12, weight: .medium),
+                                                        maxHeight: 18)
+        }
         activity.sizeToFit()
         let activityWidth = activity.frame.width + 6
         activity.frame = NSRect(x: width - 142 - activityWidth, y: 13, width: activityWidth, height: 36)
@@ -91,7 +97,7 @@ final class DashboardView: NSView {
         // Size the header once for all four labels. A long custom word can borrow
         // the Activity Monitor title's space without moving buttons as the Mac heats up.
         let widest = self.labels.values.map { word in
-            thermalText.stringValue = word
+            thermalText.show(word, fonts: fonts)
             return thermalText.intrinsicContentSize.width
         }.max() ?? 0
         let short = widest > activity.frame.minX - 56
@@ -103,7 +109,7 @@ final class DashboardView: NSView {
         }
         let available = (short ? width - 178 : activity.frame.minX) - 56
         thermalText.frame = NSRect(x: 50, y: 19, width: available, height: 24)
-        if widest > available {
+        if fonts.usesSystem && widest > available {
             thermalText.font = .systemFont(ofSize: floor(16 * available / widest), weight: .semibold)
         }
         update(thermal: thermal)
@@ -119,7 +125,7 @@ final class DashboardView: NSView {
         playground?.update(thermal: thermal)
         let actual = "\(language.thermal), \(language.thermalLabel(thermal))"
         thermalText.actual = language.thermalLabel(thermal)
-        thermalText.stringValue = labels[thermal]
+        thermalText.show(labels[thermal], fonts: fonts, fit: true)
         thermalText.toolTip = actual
         thermalIcon.toolTip = actual
         thermalText.setAccessibilityLabel(actual)
@@ -208,33 +214,60 @@ final class DashboardView: NSView {
     }
 }
 
-@MainActor
-private func dashboardLabel(_ text: String, font: NSFont, color: NSColor = .labelColor) -> NSTextField {
-    let field = NSTextField(labelWithString: text)
-    field.font = font
-    field.textColor = color
-    field.lineBreakMode = .byTruncatingTail
-    field.maximumNumberOfLines = 1
-    return field
+/// Always style from the original font. Reading back the last attributed run
+/// would shrink the next value or reuse the wrong script after a process changes.
+private class ReadingLabel: NSTextField {
+    private let base: NSFont
+
+    init(_ text: String, font: NSFont, color: NSColor = .labelColor) {
+        base = font
+        super.init(frame: .zero)
+        isEditable = false
+        isSelectable = false
+        isBordered = false
+        drawsBackground = false
+        self.font = font
+        textColor = color
+        lineBreakMode = .byTruncatingTail
+        maximumNumberOfLines = 1
+        stringValue = text
+    }
+
+    required init?(coder: NSCoder) { nil }
+
+    func show(_ text: String, fonts: ReadingFonts, fit: Bool = false) {
+        guard !fonts.usesSystem else { stringValue = text; return }
+        let styled = fonts.attributed(text, base: base, maxWidth: fit ? bounds.width - 5 : .infinity,
+                                      maxHeight: bounds.height > 0 ? bounds.height : .infinity)
+        let value = NSMutableAttributedString(attributedString: styled)
+        let style = NSMutableParagraphStyle()
+        style.alignment = alignment
+        style.lineBreakMode = lineBreakMode
+        value.addAttributes([.paragraphStyle: style, .foregroundColor: textColor ?? .labelColor],
+                            range: NSRange(location: 0, length: value.length))
+        attributedStringValue = value
+    }
 }
 
 private final class UsageSection: NSView {
     static let size = NSSize(width: PanelStyle.width - PanelStyle.inset * 2, height: 232)
     override var isFlipped: Bool { true }
 
-    private let percent = dashboardLabel("–", font: .monospacedDigitSystemFont(ofSize: 16, weight: .semibold))
-    private let detail = dashboardLabel("", font: .monospacedDigitSystemFont(ofSize: 12, weight: .regular))
+    private let percent = ReadingLabel("–", font: .monospacedDigitSystemFont(ofSize: 16, weight: .semibold))
+    private let detail = ReadingLabel("", font: .monospacedDigitSystemFont(ofSize: 12, weight: .regular))
     private let ring = BreakdownRing()
-    private let values: [NSTextField]
+    private let fonts: ReadingFonts
+    private let values: [ReadingLabel]
     private let rows = (0..<5).map { _ in ProcessRow() }
-    private let status: NSTextField
+    private let status: ReadingLabel
     private let noProcesses: String
 
-    init(title: String, labels: [String], colors: [NSColor], language: AppLanguage) {
-        status = dashboardLabel(language.sampling, font: .systemFont(ofSize: 13), color: .secondaryLabelColor)
+    init(title: String, labels: [String], colors: [NSColor], language: AppLanguage, fonts: ReadingFonts) {
+        self.fonts = fonts
+        status = ReadingLabel(language.sampling, font: .systemFont(ofSize: 13), color: .secondaryLabelColor)
         noProcesses = language.noProcesses
         values = labels.map { _ in
-            dashboardLabel("–", font: .monospacedDigitSystemFont(ofSize: 13, weight: .medium))
+            ReadingLabel("–", font: .monospacedDigitSystemFont(ofSize: 13, weight: .medium))
         }
         super.init(frame: NSRect(origin: .zero, size: Self.size))
         setAccessibilityElement(true)
@@ -249,8 +282,9 @@ private final class UsageSection: NSView {
         percent.alignment = .center
         addSubview(percent)
 
-        let heading = dashboardLabel(title, font: .systemFont(ofSize: 17, weight: .semibold))
+        let heading = ReadingLabel(title, font: .systemFont(ofSize: 17, weight: .semibold))
         heading.frame = NSRect(x: 94, y: 12, width: 62, height: 22)
+        heading.show(title, fonts: fonts, fit: true)
         addSubview(heading)
         detail.alignment = .right
         detail.frame = NSRect(x: 158, y: 15, width: bounds.width - 172, height: 19)
@@ -265,8 +299,9 @@ private final class UsageSection: NSView {
             dot.frame = NSRect(x: x + 2, y: 45, width: 8, height: 8)
             dot.setAccessibilityElement(false)
             addSubview(dot)
-            let label = dashboardLabel(labels[i], font: .systemFont(ofSize: 11.5))
+            let label = ReadingLabel(labels[i], font: .systemFont(ofSize: 11.5))
             label.frame = NSRect(x: x + 13, y: 40, width: width - 13, height: 18)
+            label.show(labels[i], fonts: fonts, fit: true)
             label.identifier = .init("legendLabel")
             addSubview(label)
             values[i].frame = NSRect(x: x, y: 58, width: width, height: 19)
@@ -280,6 +315,7 @@ private final class UsageSection: NSView {
         }
         status.frame = NSRect(x: 0, y: 143, width: bounds.width, height: 22)
         status.alignment = .center
+        status.show(language.sampling, fonts: fonts)
         addSubview(status)
         toolTip = language.readableOnly
     }
@@ -287,31 +323,31 @@ private final class UsageSection: NSView {
     required init?(coder: NSCoder) { nil }
 
     func update(percent value: Int, parts: [UInt64], total: UInt64, values text: [String], detail capacity: String = "") {
-        percent.stringValue = "\(value)%"
-        detail.stringValue = capacity
+        percent.show("\(value)%", fonts: fonts, fit: true)
+        detail.show(capacity, fonts: fonts, fit: true)
         ring.fractions = parts.map { CGFloat($0) / CGFloat(total) }
-        for (field, value) in zip(values, text) { field.stringValue = value }
+        for (field, value) in zip(values, text) { field.show(value, fonts: fonts, fit: true) }
     }
 
     func show(_ readings: [ProcessReading], format: (Double) -> String) {
         status.isHidden = !readings.isEmpty
-        if readings.isEmpty { status.stringValue = noProcesses }
+        if readings.isEmpty { status.show(noProcesses, fonts: fonts) }
         for (index, row) in rows.enumerated() {
             row.isHidden = index >= readings.count
             guard !row.isHidden else { continue }
             let reading = readings[index]
             let duplicate = readings.contains { $0.pid != reading.pid && $0.name == reading.name }
-            row.update(reading, value: format(reading.value), showPID: duplicate)
+            row.update(reading, value: format(reading.value), showPID: duplicate, fonts: fonts)
         }
     }
 }
 
 private final class ProcessRow: NSView {
     private let icon = NSImageView()
-    private let name = dashboardLabel("", font: .systemFont(ofSize: 13))
-    private let pid = dashboardLabel("", font: .monospacedDigitSystemFont(ofSize: 11, weight: .regular),
+    private let name = ReadingLabel("", font: .systemFont(ofSize: 13))
+    private let pid = ReadingLabel("", font: .monospacedDigitSystemFont(ofSize: 11, weight: .regular),
                                      color: .secondaryLabelColor)
-    private let value = dashboardLabel("", font: .monospacedDigitSystemFont(ofSize: 13, weight: .medium))
+    private let value = ReadingLabel("", font: .monospacedDigitSystemFont(ofSize: 13, weight: .medium))
     private var appPath: String?
 
     init() {
@@ -321,6 +357,9 @@ private final class ProcessRow: NSView {
         icon.imageScaling = .scaleProportionallyUpOrDown
         icon.contentTintColor = .secondaryLabelColor
         icon.image = NSImage(systemSymbolName: "gearshape", accessibilityDescription: nil)
+        name.frame.size.height = 17
+        pid.frame.size.height = 16
+        value.frame.size.height = 18
         value.alignment = .right
         name.lineBreakMode = .byTruncatingMiddle
         for view in [icon, name, pid, value] { addSubview(view) }
@@ -328,7 +367,7 @@ private final class ProcessRow: NSView {
 
     required init?(coder: NSCoder) { nil }
 
-    func update(_ reading: ProcessReading, value text: String, showPID: Bool) {
+    func update(_ reading: ProcessReading, value text: String, showPID: Bool, fonts: ReadingFonts) {
         if appPath != reading.appPath {
             appPath = reading.appPath
             if let appPath {
@@ -337,9 +376,9 @@ private final class ProcessRow: NSView {
                 icon.image = NSImage(systemSymbolName: "gearshape", accessibilityDescription: nil)
             }
         }
-        name.stringValue = reading.name
-        pid.stringValue = showPID ? String(reading.pid) : ""
-        value.stringValue = text
+        name.show(reading.name, fonts: fonts)
+        pid.show(showPID ? String(reading.pid) : "", fonts: fonts)
+        value.show(text, fonts: fonts)
         toolTip = "\(reading.name) · PID \(reading.pid)"
         let valueWidth = max(58, value.intrinsicContentSize.width + 5)
         value.frame = NSRect(x: bounds.width + 2 - valueWidth, y: 5, width: valueWidth, height: 18)

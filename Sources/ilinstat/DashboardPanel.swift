@@ -99,9 +99,9 @@ final class DashboardPanel: MenuBarPanel {
 
     init(anchor: NSRect, screen: NSScreen, options: NSMenu, language: AppLanguage,
          thermal: ProcessInfo.ThermalState, labels: ThermalLabels, processInterval: Int,
-         onSettings: @escaping () -> Void) {
+         fonts: ReadingFonts = ReadingFonts(), onSettings: @escaping () -> Void) {
         dashboard = DashboardView(options: options, language: language, thermal: thermal, labels: labels,
-                                  processInterval: processInterval, onSettings: onSettings)
+                                  processInterval: processInterval, fonts: fonts, onSettings: onSettings)
         super.init(anchor: anchor, screen: screen, body: dashboard)
     }
 
