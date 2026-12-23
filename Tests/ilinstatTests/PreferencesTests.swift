@@ -9,9 +9,14 @@ import Testing
     var model = Preferences(defaults: defaults)
     #expect(model.language == .system)
     #expect(!model.compactMenuBar)
+    #expect(model.cpuStyle == .percentage && model.ramStyle == .percentage)
+    #expect(!model.thermalIcon)
     #expect(model.intervals == PollIntervals(cpu: 2, ram: 5, processes: 2))
     model.language = .simplified
     model.compactMenuBar = true
+    model.cpuStyle = .ring
+    model.ramStyle = .horizontalBar
+    model.thermalIcon = true
     model.intervals = PollIntervals(cpu: 1, ram: 60, processes: 15)
     model.save(to: defaults)
     let reopened = try #require(UserDefaults(suiteName: name))
@@ -19,9 +24,27 @@ import Testing
     defaults.set(-2, forKey: "cpuSeconds")
     defaults.set(0, forKey: "ramSeconds")
     defaults.set("xx", forKey: "language")
+    defaults.set("bad style", forKey: "cpuStyle")
+    defaults.set("invalid", forKey: "thermalIcon")
     let corrected = Preferences(defaults: defaults)
     #expect(corrected.intervals == PollIntervals(cpu: 2, ram: 5, processes: 15))
     #expect(corrected.language == .system)
+    #expect(corrected.cpuStyle == .percentage && corrected.ramStyle == .horizontalBar)
+    #expect(!corrected.thermalIcon)
+}
+
+@Test func existingPreferencesKeepLabelsAndIntervals() throws {
+    let name = "ilinstatTests.\(UUID().uuidString)"
+    let defaults = try #require(UserDefaults(suiteName: name))
+    defer { defaults.removePersistentDomain(forName: name) }
+    defaults.set("traditional", forKey: "language")
+    defaults.set(true, forKey: "compactMenuBar")
+    defaults.set(30, forKey: "cpuSeconds")
+    let model = Preferences(defaults: defaults)
+    #expect(model.cpuStyle == .percentage && model.ramStyle == .percentage)
+    #expect(!model.thermalIcon)
+    #expect(model.language == .traditional && model.compactMenuBar)
+    #expect(model.intervals == PollIntervals(cpu: 30, ram: 5, processes: 2))
 }
 
 @MainActor
@@ -30,34 +53,60 @@ import Testing
     var model = Preferences()
     let view = SettingsView(preferences: model) { model = $0 }
     let controls = view.subviews.compactMap { $0 as? NSPopUpButton }
-    try #require(controls.count == 4)
+    func picker(_ id: String) throws -> NSPopUpButton {
+        try #require(controls.first { $0.identifier?.rawValue == id })
+    }
+    let languagePicker = try picker("language")
+    let cpu = try picker("cpuStyle")
+    let ram = try picker("ramStyle")
+    let thermal = try picker("thermalStyle")
+    let cpuSeconds = try picker("cpuSeconds")
+    let ramSeconds = try picker("ramSeconds")
+    let processSeconds = try picker("processSeconds")
+    #expect(cpu.indexOfSelectedItem == 0 && ram.indexOfSelectedItem == 0 && thermal.indexOfSelectedItem == 0)
     let compact = try #require(view.subviews.compactMap { $0 as? NSSwitch }.first)
     #expect(compact.state == .off)
     compact.state = .on
     _ = compact.sendAction(compact.action, to: compact.target)
-    func choose(_ index: Int, _ position: Int) {
-        let picker = controls[index]
+    func choose(_ picker: NSPopUpButton, _ position: Int) {
         picker.selectItem(at: position)
         _ = picker.sendAction(picker.action, to: picker.target)
     }
-    choose(1, 0)
-    choose(2, 4)
-    choose(3, 7)
+    choose(cpuSeconds, 0)
+    choose(ramSeconds, 4)
+    choose(processSeconds, 7)
+    for (index, style) in UsageStyle.allCases.enumerated() {
+        choose(cpu, index)
+        #expect(model.cpuStyle == style && model.ramStyle == .percentage)
+    }
+    choose(ram, 2)
+    choose(thermal, 1)
     for (index, language) in AppLanguage.allCases.enumerated() {
-        choose(0, index)
+        choose(languagePicker, index)
         let text = language.resolved()
         #expect(model.language == language)
         #expect(model.compactMenuBar && compact.state == .on)
         #expect(compact.accessibilityLabel() == text.compactMenuBar)
-        #expect(controls[0].titleOfSelectedItem == text.name(of: language))
-        #expect(controls[1].titleOfSelectedItem == text.seconds(1))
-        #expect(controls[2].titleOfSelectedItem == text.seconds(10))
-        #expect(controls[3].titleOfSelectedItem == text.seconds(60))
+        #expect(languagePicker.titleOfSelectedItem == text.name(of: language))
+        #expect(cpu.titleOfSelectedItem == text.usageStyle(.horizontalBar))
+        #expect(ram.titleOfSelectedItem == text.usageStyle(.verticalBar))
+        #expect(thermal.titleOfSelectedItem == text.thermalIcon)
+        #expect(model.cpuStyle == .horizontalBar && model.ramStyle == .verticalBar)
+        #expect(model.thermalIcon)
+        #expect(cpuSeconds.titleOfSelectedItem == text.seconds(1))
+        #expect(ramSeconds.titleOfSelectedItem == text.seconds(10))
+        #expect(processSeconds.titleOfSelectedItem == text.seconds(60))
+        #expect(cpu.accessibilityLabel() != cpuSeconds.accessibilityLabel())
+        #expect(ram.accessibilityLabel() != ramSeconds.accessibilityLabel())
         #expect(model.intervals == PollIntervals(cpu: 1, ram: 10, processes: 60))
         let labels = view.subviews.compactMap { ($0 as? NSTextField)?.stringValue }
         #expect(labels.contains(text.settings) && labels.contains(text.processes))
         #expect(labels.contains(text.compactMenuBar))
+        #expect(labels.contains(text.menuBar) && labels.contains(text.thermal))
     }
+    choose(thermal, 0)
+    #expect(!model.thermalIcon)
+    #expect(thermal.titleOfSelectedItem == model.language.thermalText)
     compact.state = .off
     _ = compact.sendAction(compact.action, to: compact.target)
     #expect(!model.compactMenuBar)

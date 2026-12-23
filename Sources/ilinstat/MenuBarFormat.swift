@@ -1,6 +1,9 @@
 import AppKit
 
 struct MenuBarFormat {
+    static let padding: CGFloat = 20
+    static let states: [ProcessInfo.ThermalState] = [.nominal, .fair, .serious, .critical]
+
     let language: AppLanguage
     let compact: Bool
 
@@ -13,12 +16,11 @@ struct MenuBarFormat {
 
     // Reserve the widest reading so adjacent menu items stay in place.
     @MainActor func width(font: NSFont) -> CGFloat {
-        let states: [ProcessInfo.ThermalState] = [.nominal, .fair, .serious, .critical]
-        let widths = states.map { state in
+        let widths = Self.states.map { state in
             let text = title(cpu: 100, ram: 100, thermal: state) as NSString
             return text.size(withAttributes: [.font: font]).width
         }
-        return ceil(widths.max() ?? 0) + 20
+        return ceil(widths.max() ?? 0) + Self.padding
     }
 
     private func percent(_ value: Int?) -> String {

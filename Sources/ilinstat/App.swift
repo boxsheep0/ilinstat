@@ -7,6 +7,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDelega
     private let metrics = Metrics()
     private let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
     private var preferences = Preferences(defaults: .standard)
+    private var graphics: MenuBarGraphics?
     private lazy var language = preferences.language.resolved()
     private let login = NSMenuItem(title: "", action: #selector(toggleLogin), keyEquivalent: "")
     private let settings = NSMenuItem(title: "", action: #selector(showSettings), keyEquivalent: ",")
@@ -63,8 +64,11 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDelega
             DispatchQueue.main.asyncAfter(deadline: .now() + 3) {
                 guard let button = self.item.button else { return }
                 let status = SMAppService.mainApp.status
-                let fits = button.bounds.width >= (button.cell?.cellSize.width ?? 0)
-                let report = "\(button.title) | fits=\(fits) | login=\(status == .enabled)\n"
+                let displayed = self.graphics.map { button.image?.size == $0.size } ?? !button.title.isEmpty
+                let needed = button.cell?.cellSize ?? .zero
+                let fits = displayed && button.bounds.width >= needed.width && button.bounds.height >= needed.height
+                let reading = button.accessibilityLabel() ?? button.title
+                let report = "\(reading) | fits=\(fits) | login=\(status == .enabled)\n"
                 FileHandle.standardOutput.write(Data(report.utf8))
             }
         }
@@ -132,9 +136,15 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDelega
         guard let button = item.button else { return }
         let cpu = previousCPU?.percent
         let ram = previousRAM?.percent
-        button.title = menuBar.title(cpu: cpu, ram: ram, thermal: thermal)
+        if let graphics {
+            button.image = graphics.image(cpu: cpu, ram: ram, thermal: thermal)
+        } else {
+            button.title = menuBar.title(cpu: cpu, ram: ram, thermal: thermal)
+        }
         let labeled = MenuBarFormat(language: language, compact: false)
-        button.setAccessibilityLabel(labeled.title(cpu: cpu, ram: ram, thermal: thermal))
+        let reading = labeled.title(cpu: cpu, ram: ram, thermal: thermal)
+        button.setAccessibilityLabel(reading)
+        button.toolTip = graphics == nil ? nil : reading
     }
 
     private func localize() {
@@ -143,8 +153,15 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDelega
         settings.title = language.settings + "…"
         quit.title = language.quit
         let font = NSFont.monospacedDigitSystemFont(ofSize: 12, weight: .medium)
-        item.button?.font = font
-        item.length = menuBar.width(font: font)
+        graphics = MenuBarGraphics(preferences: preferences, language: language, font: font)
+        if let button = item.button {
+            button.font = font
+            button.title = ""
+            button.image = nil
+            button.imagePosition = graphics == nil ? .noImage : .imageOnly
+            button.imageScaling = .scaleNone
+        }
+        item.length = graphics.map { $0.size.width + MenuBarFormat.padding } ?? menuBar.width(font: font)
         render()
     }
 
@@ -211,7 +228,9 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDelega
         let old = preferences
         preferences = updated
         preferences.save(to: .standard)
-        if old.language != updated.language || old.compactMenuBar != updated.compactMenuBar {
+        if old.language != updated.language || old.compactMenuBar != updated.compactMenuBar ||
+            old.cpuStyle != updated.cpuStyle || old.ramStyle != updated.ramStyle ||
+            old.thermalIcon != updated.thermalIcon {
             localize()
             panel?.title = language.settings
         }

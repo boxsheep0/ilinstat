@@ -57,6 +57,10 @@ enum AppLanguage: String, CaseIterable, Sendable {
     var quit: String { text("Quit ilinstat", "結束 ilinstat", "退出 ilinstat") }
     var settings: String { text("Settings", "設定", "设置") }
     var language: String { text("Language", "語言", "语言") }
+    var menuBar: String { text("Menu bar", "選單列", "菜单栏") }
+    var thermal: String { text("Thermal state", "熱況", "发热状态") }
+    var thermalText: String { text("Text", "文字", "文字") }
+    var thermalIcon: String { text("Icon", "圖示", "图标") }
     var compactMenuBar: String { text("Compact menu bar", "精簡選單列", "精简菜单栏") }
     var followSystem: String { text("System Default", "跟隨系統", "跟随系统") }
     var intervals: String { text("Update intervals", "更新間隔", "更新间隔") }
@@ -72,6 +76,15 @@ enum AppLanguage: String, CaseIterable, Sendable {
 
     func seconds(_ value: Int) -> String {
         text(value == 1 ? "1 second" : "\(value) seconds", "\(value) 秒", "\(value) 秒")
+    }
+
+    func usageStyle(_ style: UsageStyle) -> String {
+        switch style {
+        case .percentage: text("Percentage", "百分比", "百分比")
+        case .ring: text("Ring", "圓環", "圆环")
+        case .verticalBar: text("Vertical bar", "直條", "竖条")
+        case .horizontalBar: text("Horizontal bar", "橫條", "横条")
+        }
     }
 
     func name(of choice: AppLanguage) -> String {
