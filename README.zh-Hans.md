@@ -1,0 +1,50 @@
+# ilinstat
+
+[English](README.md) · [繁體中文](README.zh-Hant.md) · **简体中文**
+
+在 macOS 菜单栏查看 CPU、内存使用率和系统发热状态。单击一次，即可同时查看 CPU 占用最高的五个进程和内存占用最高的五个进程。
+
+`CPU 12%  RAM 68%  熱況 正常`
+
+ilinstat 在本机运行，不联网，也不保存历史记录。应用界面使用繁体中文。
+
+## 安装
+
+[下载最新版本](https://github.com/boxsheep0/ilinstat/releases/latest)，需要 macOS 13 或更高版本。解压文件名以 `macOS-universal.zip` 结尾的压缩包，将 `ilinstat.app` 移到 `~/Applications` 后打开。同一版本支持 Apple 芯片和 Intel，macOS 26 起使用 Liquid Glass。
+
+下载版采用 ad hoc 签名，未经 Apple 公证。[Gatekeeper](https://support.apple.com/zh-cn/102445) 可能会阻止应用打开。你也可以在本机编译。
+
+### 从源代码编译
+
+需要包含 macOS 26 或更新 SDK 的 Xcode 或 Command Line Tools。
+
+```sh
+git clone https://github.com/boxsheep0/ilinstat.git
+cd ilinstat
+./script/build_and_run.sh --install
+```
+
+脚本会编译、签名并启动 `~/Applications/ilinstat.app`。如需同时启用登录时自动启动，请改用 `--install-login`。
+
+## 使用方法
+
+单击读数即可打开或关闭面板。将鼠标悬停在进程上可查看完整名称和 PID。按 Esc 关闭面板。右键单击读数或点击 **⋯**，可切换“登入時開啟”或退出 ilinstat。
+
+| 读数 | 计算方式 |
+| --- | --- |
+| CPU | 分为用户、系统和空闲。整机和单个进程都以全机处理能力为 100%。首次排名需要约 0.65 秒采集两次样本。 |
+| RAM | 估算应用内存、联动内存和压缩内存的用量，排除文件缓存。进程按内存占用量（physical footprint）排名，各进程数值之和与整机用量会有差异。 |
+| 发热状态 | macOS 报告的整机发热状态，分为正常、微热、高热和过热。应用不测量摄氏温度。 |
+
+CPU 每 2 秒更新，内存每 5 秒更新，发热状态随系统通知更新。面板打开时，两份排行榜每 2 秒刷新。macOS 限制读取部分进程，它们仍计入整机读数。显示器休眠时暂停采样。
+
+## 开发
+
+```sh
+swift test --disable-xctest
+./script/build_and_run.sh --build
+```
+
+`--build` 生成 `dist/ilinstat.app`。用 `--verify` 启动并检查菜单栏读数，或用 `--package` 生成通用版 ZIP 和 SHA-256 校验文件。
+
+发布时，在 [Info.plist](Info.plist) 中提高 `CFBundleShortVersionString`（主版本号.次版本号.修订号）和构建编号。变更进入 `main` 后，[GitHub Actions](.github/workflows/release.yml) 会运行测试、验证打包结果并发布新版本。

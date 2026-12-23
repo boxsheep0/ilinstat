@@ -1,0 +1,70 @@
+name: Release
+
+on:
+  push:
+    branches: [main]
+    paths: [Info.plist]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: ilinstat-release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    if: github.ref == 'refs/heads/main'
+    runs-on: macos-26
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Check for a new version
+        id: version
+        env:
+          BEFORE: ${{ github.event.before }}
+        run: |
+          set -euo pipefail
+          version=$(plutil -extract CFBundleShortVersionString raw Info.plist)
+          [[ "$version" =~ ^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]] || {
+            echo "::error::Expected a major.minor.patch version in Info.plist"
+            exit 1
+          }
+          latest=$(git tag --sort=-version:refname | awk '/^v[0-9]+\.[0-9]+\.[0-9]+$/ && !found { print; found=1 }')
+          previous=""
+          if [[ -n "$BEFORE" ]] && git cat-file -e "$BEFORE:Info.plist" 2>/dev/null; then
+            previous=$(git show "$BEFORE:Info.plist" | plutil -extract CFBundleShortVersionString raw -)
+          fi
+          for prior in "${latest#v}" "$previous"; do
+            if [[ -n "$prior" && "$(printf '%s\n' "$version" "$prior" | sort -V | head -n 1)" == "$version" ]]; then
+              echo "Skipping $version because it does not exceed $prior."
+              exit 0
+            fi
+          done
+          echo "number=$version" >> "$GITHUB_OUTPUT"
+
+      - name: Run tests and verify the universal app
+        if: steps.version.outputs.number != ''
+        run: |
+          swift test --disable-xctest
+          ./script/build_and_run.sh --package
+
+      - name: Publish the tested commit
+        if: steps.version.outputs.number != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.version.outputs.number }}
+        run: |
+          set -euo pipefail
+          cd dist
+          zip="ilinstat-$VERSION-macOS-universal.zip"
+          shasum -a 256 -c "$zip.sha256"
+          gh release create "v$VERSION" "$zip" "$zip.sha256" \
+            --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
+            --title "ilinstat $VERSION" --generate-notes \
+            --notes "For macOS 13 or later on Apple silicon and Intel. The app is ad hoc signed and has not been notarized by Apple. Gatekeeper may block it. [Build from source](https://github.com/$GITHUB_REPOSITORY/tree/v$VERSION#build-from-source)."

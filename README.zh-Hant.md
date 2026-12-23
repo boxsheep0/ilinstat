@@ -1,0 +1,50 @@
+# ilinstat
+
+[English](README.md) · **繁體中文** · [简体中文](README.zh-Hans.md)
+
+在 macOS 選單列查看 CPU、RAM 用量和熱況。點一下就能同時查看 CPU 和記憶體用量排名前五的程序。
+
+`CPU 12%  RAM 68%  熱況 正常`
+
+ilinstat 在本機運作，不連網，也不保存歷史記錄。App 介面使用繁體中文。
+
+## 安裝
+
+[下載最新版本](https://github.com/boxsheep0/ilinstat/releases/latest)，需要 macOS 13 或以上。解壓縮檔名以 `macOS-universal.zip` 結尾的檔案，將 `ilinstat.app` 移到 `~/Applications` 後開啟。同一個版本支援 Apple 晶片與 Intel，macOS 26 起使用 Liquid Glass。
+
+下載版採用 ad hoc 簽署，未經 Apple 公證。[Gatekeeper](https://support.apple.com/zh-hk/102445) 可能會阻止 App 開啟。你也可以在本機編譯。
+
+### 從原始碼編譯
+
+需要包含 macOS 26 或更新 SDK 的 Xcode 或 Command Line Tools。
+
+```sh
+git clone https://github.com/boxsheep0/ilinstat.git
+cd ilinstat
+./script/build_and_run.sh --install
+```
+
+腳本會編譯、簽署並啟動 `~/Applications/ilinstat.app`。如要同時啟用登入自啟，請改用 `--install-login`。
+
+## 使用方式
+
+點選讀數即可開關面板。將游標停在程序上可查看完整名稱和 PID。按 Esc 關閉面板。右鍵點選讀數或按 **⋯**，可切換「登入時開啟」或結束 ilinstat。
+
+| 讀數 | 計算方式 |
+| --- | --- |
+| CPU | 分為使用者、系統和閒置。整機與個別程序都以全機運算能力為 100%。首次排名需約 0.65 秒取得兩次樣本。 |
+| RAM | 估算 App、鎖定和壓縮記憶體的用量，排除檔案快取。程序按記憶體佔用量（physical footprint）排名，數值加總與整機用量會有差異。 |
+| 熱況 | macOS 回報的整機熱狀態，分為正常、微熱、高熱和過熱。沒有量度攝氏溫度。 |
+
+CPU 每 2 秒更新，RAM 每 5 秒更新，熱況隨系統通知更新。面板開啟時，兩份排行榜每 2 秒更新。macOS 限制讀取部分程序，這些程序仍計入整機讀數。螢幕休眠時暫停取樣。
+
+## 開發
+
+```sh
+swift test --disable-xctest
+./script/build_and_run.sh --build
+```
+
+`--build` 產生 `dist/ilinstat.app`。用 `--verify` 啟動並檢查選單列讀數，或用 `--package` 產生通用版 ZIP 和 SHA-256 校驗檔。
+
+發佈時，在 [Info.plist](Info.plist) 提高 `CFBundleShortVersionString`（主版號.次版號.修訂號）和建置編號。變更進入 `main` 後，[GitHub Actions](.github/workflows/release.yml) 會執行測試、驗證打包結果並發佈新版本。

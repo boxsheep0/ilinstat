@@ -1,29 +1,22 @@
 # ilinstat
 
-ilinstat 在 macOS 選單列顯示 CPU、RAM 和熱況。點一下即可在同一頁查看用量分佈和兩份程序排行榜。
+**English** · [繁體中文](README.zh-Hant.md) · [简体中文](README.zh-Hans.md)
+
+See CPU usage, memory usage and thermal state in the macOS menu bar. Click once to see which five processes use the most CPU and which five use the most memory.
 
 `CPU 12%  RAM 68%  熱況 正常`
 
-- **CPU** 取兩次 Mach 計數器之間的忙碌時間比例，全機合計最高 100%。首次取樣或喚醒後會短暫顯示「–」。兩次計數相同時保留上一次的有效讀數。
-- **RAM** 以匿名頁扣除可清除頁，加上鎖定頁和壓縮器實佔頁，估算已用實體記憶體比例。快取不計入，數值與「活動監視器」可能略有差異。
-- **熱況** 顯示 macOS 的整機熱狀態，依序為正常、微熱、高熱、過熱。沒有讀取 CPU 攝氏溫度。
+ilinstat runs locally, makes no network requests and keeps no history. The app interface is in Traditional Chinese.
 
-CPU 每 2 秒取樣，RAM 每 5 秒取樣，熱況隨系統通知更新。螢幕休眠時暫停取樣。使用 Swift 和 AppKit，無第三方依賴、網路請求或歷史記錄。
+## Install
 
-## 用量面板
+[Download the latest release](https://github.com/boxsheep0/ilinstat/releases/latest) for macOS 13 or later. Unzip the file ending in `macOS-universal.zip`, move `ilinstat.app` to `~/Applications` and open it. The same app runs on Apple silicon and Intel. macOS 26 and later use Liquid Glass.
 
-| 項目 | 整機分佈 | 前五名程序 |
-| --- | --- | --- |
-| CPU | 使用者、系統、閒置 | 佔全機處理能力的百分比。首次開啟約需 0.65 秒取得兩次樣本 |
-| RAM | App、鎖定、壓縮 | 各程序的記憶體佔用量（physical footprint） |
+The app is ad hoc signed and hasn't been notarized by Apple. [Gatekeeper](https://support.apple.com/en-us/102445) may prevent the app from opening. You can also build it locally.
 
-面板開啟時，每 2 秒在背景更新兩份排行榜。macOS 限制讀取部分系統程序，這些程序仍計入整機讀數。每個程序獨立排名，同名時顯示 PID。將游標停在程序上可查看完整名稱和 PID。程序記憶體與整機用量採用不同的統計方式，不能直接相加比對。
+### Build from source
 
-再點一次選單列、按 Esc 或點選其他視窗即可關閉面板並停止程序取樣。右鍵點選選單列或按面板右下角的「⋯」，可切換「登入時開啟」或結束 ilinstat。
-
-## 安裝
-
-執行需要 macOS 13 或更新版本。macOS 26 起使用原生 Liquid Glass，較早版本使用系統彈出面板材質。編譯需要含 macOS 26 或更新 SDK 的 Xcode 或 Command Line Tools。
+You'll need Xcode or Command Line Tools with the macOS 26 SDK or later.
 
 ```sh
 git clone https://github.com/boxsheep0/ilinstat.git
@@ -31,13 +24,27 @@ cd ilinstat
 ./script/build_and_run.sh --install
 ```
 
-程式在本機編譯及簽署，安裝到 `~/Applications/ilinstat.app` 後啟動。要同時啟用登入自啟，將 `--install` 換成 `--install-login`。若 macOS 要求核准，請在「系統設定」的「登入項目與延伸功能」確認。
+This builds, signs and launches `~/Applications/ilinstat.app`. Use `--install-login` to also start it at login.
 
-## 開發
+## Using ilinstat
+
+Click the readings to toggle the dashboard. Hover over a process to see its full name and PID. Press Esc to close. Right-click the readings or click **⋯** to toggle launch at login (登入時開啟) or quit (結束 ilinstat).
+
+| Reading | What it measures |
+| --- | --- |
+| CPU | User, system and idle time. Both system and process percentages use the combined capacity of all cores as 100%. The first ranking needs about 0.65 seconds to collect two samples. |
+| RAM | Estimated app, wired and compressed memory, excluding file cache. Processes are ranked by physical footprint, so their values won't add up to the system total. |
+| Thermal state | macOS reports nominal (正常), fair (微熱), serious (高熱) or critical (過熱). The reading describes the whole system and doesn't give a temperature in degrees. |
+
+CPU updates every 2 seconds and RAM every 5 seconds. Thermal changes come from system notifications. Both rankings refresh every 2 seconds while the dashboard is open. macOS restricts access to some processes, which still count toward system totals. Sampling pauses when the display sleeps.
+
+## Development
 
 ```sh
 swift test --disable-xctest
-./script/build_and_run.sh --verify
+./script/build_and_run.sh --build
 ```
 
-`--verify` 啟動 `dist/ilinstat.app` 並檢查選單列讀數。只建置可用 `--build`。
+`--build` creates `dist/ilinstat.app`. Use `--verify` to launch it and check the menu bar, or `--package` to create a universal ZIP and SHA-256 checksum.
+
+To publish, increase `CFBundleShortVersionString` (major.minor.patch) and the build number in [Info.plist](Info.plist). On `main`, [GitHub Actions](.github/workflows/release.yml) runs the tests, checks the packaged app and publishes a release for the new version.

@@ -4,23 +4,26 @@ cd "$(dirname "$0")/.."
 
 mode=${1:-run}
 case "$mode" in
-    run|--install|--install-login|--verify|--build|--debug|--logs|--telemetry) ;;
-    *) echo "Usage: $0 [--install|--install-login|--verify|--build|--debug|--logs|--telemetry]" >&2; exit 2 ;;
+    run|--install|--install-login|--verify|--build|--package|--debug|--logs|--telemetry) ;;
+    *) echo "Usage: $0 [--install|--install-login|--verify|--build|--package|--debug|--logs|--telemetry]" >&2; exit 2 ;;
 esac
 
 stage="$(mktemp -d)"
 trap 'rm -rf "$stage"' EXIT
 app="$stage/ilinstat.app"
 destination="$PWD/dist/ilinstat.app"
-id=io.github.boxsheep0.ilinstat
+id=$(plutil -extract CFBundleIdentifier raw Info.plist)
 options=(-c release -Xswiftc -Osize)
+if [[ "$mode" == --package ]]; then
+    options+=(--arch arm64 --arch x86_64)
+fi
 swift build "${options[@]}"
 bin="$(swift build "${options[@]}" --show-bin-path)/ilinstat"
 
 if [[ "$mode" == --install* ]]; then
     destination="$HOME/Applications/ilinstat.app"
 fi
-if [[ -e "$destination" ]]; then
+if [[ "$mode" != --package && -e "$destination" ]]; then
     existing=$(plutil -extract CFBundleIdentifier raw "$destination/Contents/Info.plist" 2>/dev/null || true)
     [[ "$existing" == "$id" ]] || { echo "Another app exists at $destination" >&2; exit 1; }
 fi
@@ -28,23 +31,27 @@ mkdir -p "$app/Contents/MacOS"
 target="$app/Contents/MacOS/ilinstat"
 install -m 755 "$bin" "$target"
 strip -x "$target"
-cat > "$app/Contents/Info.plist" <<PLIST
-<?xml version="1.0" encoding="UTF-8"?>
-<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-<plist version="1.0"><dict>
-    <key>CFBundleExecutable</key><string>ilinstat</string>
-    <key>CFBundleIdentifier</key><string>$id</string>
-    <key>CFBundleName</key><string>ilinstat</string>
-    <key>CFBundlePackageType</key><string>APPL</string>
-    <key>CFBundleShortVersionString</key><string>1.1.0</string>
-    <key>CFBundleVersion</key><string>3</string>
-    <key>LSMinimumSystemVersion</key><string>13.0</string>
-    <key>LSUIElement</key><true/>
-    <key>NSPrincipalClass</key><string>NSApplication</string>
-</dict></plist>
-PLIST
+install -m 644 Info.plist "$app/Contents/Info.plist"
 codesign --force --sign - "$app"
 codesign --verify --strict "$app"
+
+if [[ "$mode" == --package ]]; then
+    version=$(plutil -extract CFBundleShortVersionString raw "$app/Contents/Info.plist")
+    [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "Invalid version: $version" >&2; exit 1; }
+    zip="ilinstat-$version-macOS-universal.zip"
+    ditto -c -k --keepParent --norsrc "$app" "$stage/$zip"
+    ditto -x -k "$stage/$zip" "$stage/check"
+    unpacked="$stage/check/ilinstat.app"
+    codesign --verify --strict --all-architectures "$unpacked"
+    for arch in arm64 x86_64; do
+        lipo "$unpacked/Contents/MacOS/ilinstat" -verify_arch "$arch"
+    done
+    mkdir -p dist
+    mv "$stage/$zip" dist/
+    (cd dist && shasum -a 256 "$zip" > "$zip.sha256")
+    echo "$PWD/dist/$zip"
+    exit 0
+fi
 
 if [[ "$mode" != --build ]]; then
     # Stop only our own builds, never a process selected solely by name.
