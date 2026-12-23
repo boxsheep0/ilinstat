@@ -46,7 +46,8 @@ private let custom = ThermalLabels(["👩🏻‍💻", "☀️", "熱辣辣", St
             let text = try #require(view.subviews.first { $0.identifier?.rawValue == "thermalState" } as? NSTextField)
             let icon = try #require(view.subviews.compactMap { $0 as? NSImageView }.first)
             let actions = view.subviews.compactMap { $0 as? NSButton }
-            #expect(actions.count == 3)
+            #expect(actions.count == 4)
+            #expect(actions.contains { $0.toolTip == language.playground })
             #expect(actions.allSatisfy { $0.frame.minX > text.frame.maxX })
             for state in ThermalLabels.states {
                 view.update(thermal: state)

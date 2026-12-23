@@ -207,7 +207,8 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDelega
     private func showDashboard() {
         guard timer != nil, let placement else { return }
         let view = DashboardPanel(anchor: placement.anchor, screen: placement.screen, options: options,
-                                  language: language, thermal: thermal, labels: thermalLabels) { [weak self] in
+                                  language: language, thermal: thermal, labels: thermalLabels,
+                                  processInterval: preferences.intervals.processes) { [weak self] in
             self?.showSettings()
         }
         view.update(cpu: previousCPU, ram: previousRAM)

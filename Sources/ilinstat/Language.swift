@@ -70,6 +70,8 @@ enum AppLanguage: String, CaseIterable, Sendable {
     var done: String { text("Done", "完成", "完成") }
     var options: String { text("Options", "選項", "选项") }
     var activityMonitor: String { text("Activity Monitor", "活動監視器", "活动监视器") }
+    var playground: String { text("Playground", "遊樂場", "游乐场") }
+    var dashboard: String { text("Dashboard", "儀表板", "仪表盘") }
     var sampling: String { text("Sampling…", "取樣中…", "采样中…") }
     var noProcesses: String { text("No process data", "暫無程序資料", "暂无进程数据") }
     var readableOnly: String {

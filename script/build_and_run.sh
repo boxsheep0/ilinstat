@@ -47,6 +47,9 @@ for size in 16 32 128 256 512; do
     sips -z "$double" "$double" Assets/ilinstat.png --out "$icons/icon_${size}x${size}@2x.png" >/dev/null
 done
 iconutil -c icns "$icons" -o "$app/Contents/Resources/ilinstat.icns"
+for dish in 0 1 2 3; do
+    install -m 644 "Assets/Cafe/dish-$dish.png" "$app/Contents/Resources/"
+done
 codesign --force --sign - "$app"
 codesign --verify --strict "$app"
 

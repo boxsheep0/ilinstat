@@ -98,9 +98,10 @@ final class DashboardPanel: MenuBarPanel {
     private let dashboard: DashboardView
 
     init(anchor: NSRect, screen: NSScreen, options: NSMenu, language: AppLanguage,
-         thermal: ProcessInfo.ThermalState, labels: ThermalLabels, onSettings: @escaping () -> Void) {
+         thermal: ProcessInfo.ThermalState, labels: ThermalLabels, processInterval: Int,
+         onSettings: @escaping () -> Void) {
         dashboard = DashboardView(options: options, language: language, thermal: thermal, labels: labels,
-                                  onSettings: onSettings)
+                                  processInterval: processInterval, onSettings: onSettings)
         super.init(anchor: anchor, screen: screen, body: dashboard)
     }
 
@@ -114,6 +115,7 @@ final class DashboardPanel: MenuBarPanel {
 
     func sampleProcesses() {
         guard sampling == nil else { return }
+        dashboard.sampleWillBegin()
         sampling = Task(priority: .utility) { [weak self, reader] in
             guard let result = await reader.sample(), let self, !Task.isCancelled else { return }
             dashboard.update(processes: result)
@@ -122,6 +124,7 @@ final class DashboardPanel: MenuBarPanel {
     }
 
     func stopSampling() {
+        dashboard.closePlayground()
         sampling?.cancel()
         sampling = nil
     }

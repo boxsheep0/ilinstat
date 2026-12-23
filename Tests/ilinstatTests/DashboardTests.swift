@@ -79,7 +79,8 @@ import Testing
         let gear = try #require(buttons.first { $0.toolTip == language.settings })
         _ = gear.sendAction(gear.action, to: gear.target)
         #expect(opened)
-        #expect(buttons.contains { $0.title == language.activityMonitor })
+        #expect(buttons.contains { $0.title == language.activityMonitor || $0.toolTip == language.activityMonitor })
+        #expect(buttons.contains { $0.toolTip == language.playground })
         #expect(buttons.contains { $0.toolTip == language.options })
         let gb: UInt64 = 1_073_741_824
         view.update(cpu: CPUUsage(user: 100, system: 0, idle: 0),
@@ -121,9 +122,10 @@ import Testing
             #expect(buttons.allSatisfy { $0.frame.minX > field.frame.minX + field.intrinsicContentSize.width })
         }
         if #available(macOS 26.0, *) {
-            #expect(buttons.count == 3)
+            #expect(buttons.count == 4)
             #expect(buttons.allSatisfy { $0.bezelStyle == .glass })
-            #expect(buttons.filter { $0.borderShape == .circle }.count == 2)
+            let circles = buttons.filter { $0.borderShape == .circle }
+            #expect(circles.count == (buttons.contains { $0.title == language.activityMonitor } ? 3 : 4))
             let settings = SettingsView(preferences: Preferences()) { _ in }
             #expect(settings.subviews.compactMap { $0 as? NSPopUpButton }.allSatisfy { $0.borderShape == .capsule })
         }

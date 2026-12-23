@@ -6,7 +6,7 @@ See CPU usage, memory usage and thermal state in the macOS menu bar. Click once 
 
 <img src="Assets/menu-bar.png" width="360" alt="Labeled and compact menu bars with percentages, rings, vertical and horizontal bars, and four thermal icons">
 
-ilinstat runs locally, makes no network requests and keeps no history. The interface supports English, Traditional Chinese and Simplified Chinese.
+ilinstat runs locally, makes no network requests and saves no process history. The interface supports English, Traditional Chinese and Simplified Chinese.
 
 ## Install
 
@@ -30,7 +30,7 @@ This builds, signs and launches `~/Applications/ilinstat.app`. Use `--install-lo
 
 The dashboard always shows the current thermal state with both an icon and a name. Each ring shows the total used in the center, with colored segments for the breakdown. The two lists rank CPU and memory independently.
 
-<img src="Assets/dashboard-en.jpg" width="392" alt="Dark Liquid Glass dashboard with sample thermal, CPU and memory readings">
+<img src="Assets/dashboard-en.jpg" width="392" alt="Dashboard in 1.5 with sample thermal, CPU and memory readings">
 
 Click the readings to toggle the dashboard. Hover over a process to see its full name and PID. Press Esc to close. Right-click the readings or click **⋯** to toggle **Open at Login** or quit.
 
@@ -51,6 +51,16 @@ Click the gear in the dashboard or right-click the readings and choose **Setting
 | Thermal state | ilinstat displays the macOS thermal state as Normal, Warm, Hot or Critical. The reading describes the whole system and doesn't give a temperature in degrees. |
 
 Thermal changes come from system notifications. Process sampling runs only while the dashboard is open. macOS restricts access to some processes, which still count toward system totals. Sampling pauses when the display sleeps.
+
+## Playground
+
+Click the **game controller** at the top of the dashboard. Switch tabs to play or press the back arrow to return to the rankings. The games use the dashboard’s existing samples.
+
+<img src="Assets/playground-en.jpg" width="870" alt="Café receipt, CPU race and music-box roll with example readings">
+
+- **蘋記冰室** serves iced lemon tea, milk tea, a buttered pineapple bun or claypot rice based on your Mac's actual thermal state. The CPU leader cooks and the RAM leader hogs a seat. Try all four dishes, then select **Live** to follow the Mac again.
+- **Happy Valley CPU Cup** lets you pick one of the five processes. The next new process sample decides the winner, even if a newcomer beats all five. Only your current and best streaks are saved locally. Leaving before the finish cancels the race.
+- **Memory Quintet** plays the five biggest RAM users as a short music-box tune. Process names set the pitches and memory usage sets sustain. Sound starts only when you press **Play**. Switching tabs or closing the panel stops it.
 
 ## Development
 

@@ -33,12 +33,19 @@ final class DashboardView: NSView {
     private let thermalText = ThermalText(labelWithString: "")
     private let options: NSMenu
     private let onSettings: () -> Void
+    private let processInterval: Int
+    private var thermal: ProcessInfo.ThermalState
+    private var latest: ProcessRanking?
+    private var sampling = false
+    private var playground: PlaygroundView?
     override var isFlipped: Bool { true }
 
     init(options: NSMenu, language: AppLanguage, thermal: ProcessInfo.ThermalState,
-         labels: ThermalLabels? = nil, onSettings: @escaping () -> Void) {
+         labels: ThermalLabels? = nil, processInterval: Int = 2, onSettings: @escaping () -> Void) {
         self.options = options
         self.language = language
+        self.processInterval = processInterval
+        self.thermal = thermal
         self.labels = labels ?? ThermalPersonality.standard.labels(in: language)
         self.onSettings = onSettings
         cpu = UsageSection(title: "CPU", labels: language.cpuLabels,
@@ -68,8 +75,8 @@ final class DashboardView: NSView {
         activity.usePanelStyle()
         activity.font = .systemFont(ofSize: 12, weight: .medium)
         activity.sizeToFit()
-        let activityWidth = min(activity.frame.width + 6, width - 222)
-        activity.frame = NSRect(x: width - 99 - activityWidth, y: 13, width: activityWidth, height: 36)
+        let activityWidth = activity.frame.width + 6
+        activity.frame = NSRect(x: width - 142 - activityWidth, y: 13, width: activityWidth, height: 36)
 
         func addButton(_ symbol: String, _ label: String, x: CGFloat, action: Selector) {
             let image = NSImage(systemSymbolName: symbol, accessibilityDescription: label)!
@@ -89,17 +96,18 @@ final class DashboardView: NSView {
         }.max() ?? 0
         let short = widest > activity.frame.minX - 56
         if short {
-            addButton("waveform.path.ecg", language.activityMonitor, x: width - 135,
+            addButton("waveform.path.ecg", language.activityMonitor, x: width - 178,
                       action: #selector(openActivityMonitor))
         } else {
             addSubview(activity)
         }
-        let available = (short ? width - 135 : activity.frame.minX) - 56
+        let available = (short ? width - 178 : activity.frame.minX) - 56
         thermalText.frame = NSRect(x: 50, y: 19, width: available, height: 24)
         if widest > available {
             thermalText.font = .systemFont(ofSize: floor(16 * available / widest), weight: .semibold)
         }
         update(thermal: thermal)
+        addButton("gamecontroller", language.playground, x: width - 135, action: #selector(openPlayground))
         addButton("gearshape", language.settings, x: width - 92, action: #selector(showSettings))
         addButton("ellipsis", language.options, x: width - 50, action: #selector(showOptions))
     }
@@ -107,6 +115,8 @@ final class DashboardView: NSView {
     required init?(coder: NSCoder) { nil }
 
     func update(thermal: ProcessInfo.ThermalState) {
+        self.thermal = thermal
+        playground?.update(thermal: thermal)
         let actual = "\(language.thermal), \(language.thermalLabel(thermal))"
         thermalText.actual = language.thermalLabel(thermal)
         thermalText.stringValue = labels[thermal]
@@ -136,9 +146,50 @@ final class DashboardView: NSView {
         }
     }
 
+    func sampleWillBegin() {
+        sampling = true
+        playground?.sampleWillBegin()
+    }
+
     func update(processes: ProcessRanking) {
+        sampling = false
+        latest = processes
+        if let playground {
+            playground.update(processes: processes)
+            return
+        }
+        showRankings(processes)
+    }
+
+    private func showRankings(_ processes: ProcessRanking) {
         if let rows = processes.cpu { cpu.show(rows, format: DashboardFormat.cpu) }
         ram.show(processes.ram, format: DashboardFormat.memory)
+    }
+
+    @objc private func openPlayground() {
+        guard playground == nil else { return }
+        let view = PlaygroundView(frame: bounds, language: language, interval: processInterval,
+                                  thermal: thermal, ranking: latest, sampling: sampling) { [weak self] in
+            self?.closePlayground()
+        }
+        subviews.forEach { $0.isHidden = true }
+        playground = view
+        addSubview(view)
+        scrollToTop()
+    }
+
+    func closePlayground() {
+        guard let playground else { return }
+        playground.stop()
+        playground.removeFromSuperview()
+        self.playground = nil
+        subviews.forEach { $0.isHidden = false }
+        if let latest { showRankings(latest) }
+        scrollToTop()
+    }
+
+    private func scrollToTop() {
+        if enclosingScrollView != nil { scroll(.zero) }
     }
 
     @objc private func showSettings() { onSettings() }
