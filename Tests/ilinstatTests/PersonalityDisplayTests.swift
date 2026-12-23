@@ -6,7 +6,8 @@ private let custom = ThermalLabels(["👩🏻‍💻", "☀️", "熱辣辣", St
 
 @MainActor
 @Test func personalityMenuFitsEveryDisplayStyle() {
-    let font = NSFont.monospacedDigitSystemFont(ofSize: 12, weight: .medium)
+    let fonts = ReadingFonts()
+    let font = fonts.menuLatin
     var prefs = Preferences()
     for cpu in UsageStyle.allCases {
         for ram in UsageStyle.allCases {
@@ -18,13 +19,17 @@ private let custom = ThermalLabels(["👩🏻‍💻", "☀️", "熱辣辣", St
                 for mode in ThermalPersonality.allCases {
                     let labels = mode.labels(in: .english, custom: custom)
                     let format = MenuBarFormat(language: .english, compact: compact, labels: labels)
-                    let width = format.width(font: font, graphics: meters)
                     for state in ThermalLabels.states {
                         let title = format.title(cpu: 100, ram: 100, thermal: state, graphics: meters)
                         #expect(title.hasSuffix(labels[state]))
                         if meters != nil { #expect(title == labels[state]) }
-                        let textWidth = (title as NSString).size(withAttributes: [.font: font]).width
-                        #expect((meters?.size.width ?? 0) + textWidth <= width - MenuBarFormat.padding)
+                        let styled = format.attributedTitle(cpu: 100, ram: 100, thermal: state,
+                                                            graphics: meters, fonts: fonts)
+                        let image = meters?.image(cpu: 100, ram: 100, thermal: state)
+                        let gap = meters?.nativeGap ?? 0
+                        let width = MenuBarFormat.width(image: image, title: styled, nativeGap: gap)
+                        let available = width - (image?.size.width ?? 0) - gap - 12
+                        #expect(available == ceil(styled.size().width))
                     }
                 }
             }

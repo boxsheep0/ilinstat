@@ -64,13 +64,18 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDelega
         }
         if CommandLine.arguments.contains("--verify") {
             DispatchQueue.main.asyncAfter(deadline: .now() + 3) {
-                guard let button = self.item.button else { return }
+                guard let button = self.item.button, let cell = button.cell else { return }
                 let status = SMAppService.mainApp.status
-                let displayed = self.graphics.map { button.image?.size == $0.size } ?? !button.title.isEmpty
-                let needed = button.cell?.cellSize ?? .zero
-                let fits = displayed && button.bounds.width >= needed.width && button.bounds.height >= needed.height
+                let displayed = self.graphics == nil ? !button.title.isEmpty : button.image != nil
+                let bounds = button.bounds
+                let image = cell.imageRect(forBounds: bounds)
+                let title = cell.titleRect(forBounds: bounds)
+                let left = button.image == nil ? title.minX : image.minX
+                let right = bounds.maxX - (button.title.isEmpty ? image.maxX : title.maxX)
+                let aligned = [left, right].allSatisfy { abs($0 - MenuBarFormat.sideInset) <= 0.5 }
+                let fits = displayed && aligned && bounds.width >= cell.cellSize.width && bounds.height >= cell.cellSize.height
                 let reading = button.accessibilityLabel() ?? button.title
-                let report = "\(reading) | fits=\(fits) | login=\(status == .enabled)\n"
+                let report = "\(reading) | fits=\(fits) | login=\(status == .enabled) | width=\(bounds.width) | margins=\(left),\(right)\n"
                 FileHandle.standardOutput.write(Data(report.utf8))
             }
         }
@@ -146,6 +151,9 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDelega
             button.attributedTitle = menuBar.attributedTitle(cpu: cpu, ram: ram, thermal: thermal,
                                                              graphics: graphics, fonts: fonts)
         }
+        let length = MenuBarFormat.width(image: button.image, title: button.attributedTitle,
+                                         nativeGap: graphics?.nativeGap ?? 0)
+        if item.length != length { item.length = length }
         let labeled = MenuBarFormat(language: language, compact: false)
         let reading = labeled.title(cpu: cpu, ram: ram, thermal: thermal)
         button.setAccessibilityLabel(reading)
@@ -168,7 +176,6 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDelega
             button.imagePosition = graphics == nil ? .noImage : (preferences.thermalIcon ? .imageOnly : .imageLeft)
             button.imageScaling = .scaleNone
         }
-        item.length = menuBar.width(font: font, graphics: graphics, fonts: fonts)
         render()
         if let button = item.button, let cell = button.cell, let layout = graphics, !layout.thermalIcon {
             let bounds = button.bounds

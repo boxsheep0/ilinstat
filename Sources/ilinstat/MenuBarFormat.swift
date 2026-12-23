@@ -1,7 +1,7 @@
 import AppKit
 
 struct MenuBarFormat {
-    static let padding: CGFloat = 20
+    static let sideInset: CGFloat = 6
     static let itemGap: CGFloat = 8
     static let labelGap: CGFloat = 4
     static let states = ThermalLabels.states
@@ -49,32 +49,10 @@ struct MenuBarFormat {
 
     static func percent(_ value: Int?) -> String { (value.map(String.init) ?? "–") + "%" }
 
-    // Reserve the widest reading only when configuring the status item.
-    static func widestPercent(font: NSFont) -> CGFloat {
-        (-1...100).reduce(CGFloat.zero) { widest, value in
-            let text = percent(value < 0 ? nil : value) as NSString
-            return max(widest, text.size(withAttributes: [.font: font]).width)
-        }
-    }
-
-    @MainActor func width(font: NSFont, graphics: MenuBarGraphics? = nil, fonts: ReadingFonts? = nil) -> CGFloat {
-        if let graphics, graphics.thermalIcon { return graphics.size.width + Self.padding }
-        let widths = Self.states.map { state in
-            let text = labels?[state] ?? language.thermalLabel(state)
-            if let fonts, !fonts.usesSystem {
-                return fonts.attributed(text, base: ReadingFonts.menuBase, maxHeight: 18).size().width
-            }
-            return (text as NSString).size(withAttributes: [.font: font]).width
-        }
-        let meters: CGFloat
-        if let graphics {
-            meters = graphics.width
-        } else {
-            let labels = compact ? 0 : ["CPU", "RAM"].reduce(CGFloat.zero) {
-                $0 + ($1 as NSString).size(withAttributes: [.font: font]).width + Self.labelGap
-            }
-            meters = labels + 2 * (Self.widestPercent(font: font) + Self.itemGap)
-        }
-        return ceil(meters + (widths.max() ?? 0)) + Self.padding
+    // Size only the runs on screen. The template already includes the part of
+    // the 8 pt gap that AppKit doesn't supply between an image and its title.
+    @MainActor static func width(image: NSImage?, title: NSAttributedString, nativeGap: CGFloat = 0) -> CGFloat {
+        let gap = image != nil && title.length > 0 ? nativeGap : 0
+        return ceil((image?.size.width ?? 0) + gap + title.size().width) + 2 * sideInset
     }
 }

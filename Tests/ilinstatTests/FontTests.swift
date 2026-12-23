@@ -99,12 +99,12 @@ private func family(_ text: NSAttributedString, _ fragment: String) -> String? {
         #expect(fonts.menuLatin.familyName == familyName)
         for compact in [false, true] {
             let format = MenuBarFormat(language: .traditional, compact: compact, labels: labels)
-            let width = format.width(font: fonts.menuLatin, fonts: fonts)
             for state in ThermalLabels.states {
                 for percent in [nil, 1, 8, 68, 88, 99, 100] {
                     let title = format.attributedTitle(cpu: percent, ram: 100, thermal: state, graphics: nil, fonts: fonts)
                     #expect(title.string == format.title(cpu: percent, ram: 100, thermal: state))
-                    #expect(title.size().width <= width - 8)
+                    let width = MenuBarFormat.width(image: nil, title: title)
+                    #expect(width - ceil(title.size().width) == 12)
                     #expect(title.size().height <= 22)
                 }
             }

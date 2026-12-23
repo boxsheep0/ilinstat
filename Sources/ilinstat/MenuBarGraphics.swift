@@ -8,9 +8,9 @@ struct MenuBarGraphics {
     private let ramStyle: UsageStyle
     let thermalIcon: Bool
     private static let iconWidth: CGFloat = 19
-    let width: CGFloat
+    private static let height: CGFloat = 18
+    private let labelsWidth: CGFloat
     var nativeGap: CGFloat
-    var size: NSSize { NSSize(width: width - nativeGap, height: 18) }
 
     init?(preferences: Preferences, font: NSFont) {
         guard preferences.cpuStyle != .percentage || preferences.ramStyle != .percentage
@@ -24,45 +24,43 @@ struct MenuBarGraphics {
         // after configuration so other system metrics also get the requested gap.
         nativeGap = thermalIcon ? 0 : 2
 
-        let percent = cpuStyle == .percentage || ramStyle == .percentage
-            ? ceil(MenuBarFormat.widestPercent(font: font)) : 0
-        func slot(_ label: String, _ style: UsageStyle) -> CGFloat {
-            let meter = Self.meterWidth(style, percentage: percent)
-            guard !preferences.compactMenuBar else { return meter }
-            return ceil((label as NSString).size(withAttributes: [.font: font]).width)
-                + MenuBarFormat.labelGap + meter
+        labelsWidth = compact ? 0 : ["CPU", "RAM"].reduce(CGFloat.zero) {
+            $0 + ceil(($1 as NSString).size(withAttributes: [.font: font]).width) + MenuBarFormat.labelGap
         }
-        width = slot("CPU", cpuStyle) + slot("RAM", ramStyle)
-            + 2 * MenuBarFormat.itemGap + (thermalIcon ? Self.iconWidth : 0)
     }
 
-    private static func meterWidth(_ style: UsageStyle, percentage: CGFloat = 0) -> CGFloat {
+    private func meterWidth(_ style: UsageStyle, value: Int?) -> CGFloat {
         switch style {
-        case .ring: 16
-        case .verticalBar: 8
-        case .horizontalBar: 28
-        case .percentage: percentage
+        case .percentage:
+            let text = MenuBarFormat.percent(value) as NSString
+            return ceil(text.size(withAttributes: [.font: font]).width)
+        case _ where value == nil: return 6 // Missing sample draws just a dash.
+        case .ring: return 16
+        case .verticalBar: return 8
+        case .horizontalBar: return 28
         }
     }
 
     func image(cpu: Int?, ram: Int?, thermal: ProcessInfo.ThermalState) -> NSImage {
+        let cpuWidth = meterWidth(cpuStyle, value: cpu)
+        let ramWidth = meterWidth(ramStyle, value: ram)
+        let width = labelsWidth + cpuWidth + ramWidth
+            + 2 * MenuBarFormat.itemGap + (thermalIcon ? Self.iconWidth : 0)
+        let size = NSSize(width: width - nativeGap, height: Self.height)
         let image = NSImage(size: size, flipped: false) { _ in
             guard let context = NSGraphicsContext.current?.cgContext else { return false }
-            // Pack from the thermal edge. Spare room for a wider percentage stays
-            // outside the group, never between a meter and the next reading.
             var right = width
             if thermalIcon {
                 right -= Self.iconWidth
-                ThermalGlyph.draw(thermal, in: CGRect(x: right, y: 0, width: Self.iconWidth, height: 18))
+                ThermalGlyph.draw(thermal, in: CGRect(x: right, y: 0, width: Self.iconWidth, height: Self.height))
             }
-            for (label, style, value) in [("RAM", ramStyle, ram), ("CPU", cpuStyle, cpu)] {
+            for (label, style, value, length) in [("RAM", ramStyle, ram, ramWidth), ("CPU", cpuStyle, cpu, cpuWidth)] {
                 right -= MenuBarFormat.itemGap
                 if style == .percentage {
                     right = drawText(MenuBarFormat.percent(value), endingAt: right)
                 } else {
-                    let width = Self.meterWidth(style)
-                    right -= width
-                    let frame = CGRect(x: right, y: 1, width: width, height: 16)
+                    right -= length
+                    let frame = CGRect(x: right, y: 1, width: length, height: 16)
                     drawMeter(style, value: value, in: frame, context: context)
                 }
                 if !compact {
@@ -80,7 +78,7 @@ struct MenuBarGraphics {
         let string = text as NSString
         let bounds = string.size(withAttributes: attributes)
         let x = right - ceil(bounds.width)
-        string.draw(at: CGPoint(x: x, y: floor((size.height - bounds.height) / 2)), withAttributes: attributes)
+        string.draw(at: CGPoint(x: x, y: floor((Self.height - bounds.height) / 2)), withAttributes: attributes)
         return x
     }
 
@@ -88,7 +86,7 @@ struct MenuBarGraphics {
         guard let value else {
             // A missing sample (e.g. after sleep) is different from an idle CPU.
             context.setFillColor(gray: 0, alpha: 1)
-            context.fill(CGRect(x: frame.midX - 3, y: frame.midY - 1, width: 6, height: 2))
+            context.fill(CGRect(x: frame.minX, y: frame.midY - 1, width: frame.width, height: 2))
             return
         }
         let fraction = CGFloat(min(100, max(0, value))) / 100

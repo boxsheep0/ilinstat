@@ -19,21 +19,47 @@ import Testing
 }
 
 @MainActor
-@Test func menuBarWidthFitsAllThermalStates() {
-    let font = NSFont.monospacedDigitSystemFont(ofSize: 12, weight: .medium)
-    let states: [ProcessInfo.ThermalState] = [.nominal, .fair, .serious, .critical]
+@Test func menuBarWidthTracksTheCurrentTitleAndNumbers() {
+    let fonts = ReadingFonts()
     for language in [AppLanguage.english, .traditional, .simplified] {
-        let normal = MenuBarFormat(language: language, compact: false)
-        let compact = MenuBarFormat(language: language, compact: true)
-        #expect(compact.width(font: font) < normal.width(font: font))
-        for format in [normal, compact] {
-            let width = format.width(font: font)
-            for state in states {
-                let title = format.title(cpu: 100, ram: 100, thermal: state) as NSString
-                #expect(title.size(withAttributes: [.font: font]).width <= width)
+        for compact in [false, true] {
+            let format = MenuBarFormat(language: language, compact: compact)
+            func measure(_ percent: Int, _ state: ProcessInfo.ThermalState) -> CGFloat {
+                let title = format.attributedTitle(cpu: percent, ram: percent, thermal: state,
+                                                   graphics: nil, fonts: fonts)
+                let width = MenuBarFormat.width(image: nil, title: title)
+                #expect(width - ceil(title.size().width) == 12)
+                return width
+            }
+            for state in ThermalLabels.states {
+                let short = measure(1, state)
+                #expect(measure(100, state) > short)
+                #expect(measure(1, state) == short)
             }
         }
     }
+}
+
+@MainActor
+@Test func catModeDoesNotReserveSpaceForAnInactiveLabel() throws {
+    let fonts = ReadingFonts()
+    var prefs = Preferences()
+    prefs.cpuStyle = .ring
+    prefs.ramStyle = .ring
+    prefs.compactMenuBar = true
+    let meters = try #require(MenuBarGraphics(preferences: prefs, font: fonts.menuLatin))
+    let format = MenuBarFormat(language: .english, compact: true, labels: ThermalPersonality.cat.labels(in: .english))
+    func measure(_ state: ProcessInfo.ThermalState) -> CGFloat {
+        let title = format.attributedTitle(cpu: 3, ram: 44, thermal: state, graphics: meters, fonts: fonts)
+        let image = meters.image(cpu: 3, ram: 44, thermal: state)
+        let width = MenuBarFormat.width(image: image, title: title, nativeGap: meters.nativeGap)
+        // Two 16 pt rings, two 8 pt gaps, then the current word with 6 pt per side.
+        #expect(width == 60 + ceil(title.size().width))
+        return width
+    }
+    let nominal = measure(.nominal)
+    #expect(measure(.critical) > nominal)
+    #expect(measure(.nominal) == nominal)
 }
 
 @MainActor
@@ -56,11 +82,22 @@ import Testing
                 prefs.compactMenuBar = true
                 let compact = try #require(MenuBarGraphics(preferences: prefs, font: font))
                 let full = try #require(labeled)
-                #expect(compact.size.width < full.size.width)
                 let first = compact.image(cpu: nil, ram: 1, thermal: .fair)
                 let last = compact.image(cpu: 100, ram: 100, thermal: .critical)
                 #expect(first.isTemplate && last.isTemplate)
-                #expect(first.size == last.size && first.size.height == 18)
+                #expect(first.size.height == 18 && last.size.height == 18)
+                let labeledImage = full.image(cpu: 100, ram: 100, thermal: .critical)
+                #expect(last.size.width < labeledImage.size.width)
+                let small = compact.image(cpu: 1, ram: 1, thermal: .nominal)
+                if cpu == .percentage || ram == .percentage {
+                    #expect(small.size.width < last.size.width)
+                } else {
+                    #expect(small.size == last.size)
+                }
+                if icons {
+                    let width = MenuBarFormat.width(image: small, title: NSAttributedString(string: ""))
+                    #expect(width == small.size.width + 12)
+                }
             }
         }
     }
@@ -107,7 +144,6 @@ private func renderImage(_ image: NSImage) throws -> NSBitmapImageRep {
     prefs.ramStyle = .ring
     var meters = try #require(MenuBarGraphics(preferences: prefs, font: ReadingFonts.menuBase))
     let format = MenuBarFormat(language: .english, compact: true, labels: ThermalPersonality.cat.labels(in: .english))
-    let width = format.width(font: ReadingFonts.menuBase, graphics: meters)
     #expect(format.title(cpu: 3, ram: 44, thermal: .nominal, graphics: meters) == "Meow")
     for nativeGap: CGFloat in [2, 0, 4] {
         meters.nativeGap = nativeGap
@@ -118,12 +154,12 @@ private func renderImage(_ image: NSImage) throws -> NSBitmapImageRep {
         let secondEnd = try #require(painted.last)
         #expect(secondStart - firstEnd - 1 == 8)
         #expect(bitmap.size.width + nativeGap - CGFloat(secondEnd + 1) == 8)
-        #expect(format.width(font: ReadingFonts.menuBase, graphics: meters) == width)
+        #expect(painted.first == 0)
     }
 }
 
 @MainActor
-@Test func mixedPercentageLeavesUnusedWidthOutsideTheGroup() throws {
+@Test func mixedPercentageHasNoUnusedWidthAtEitherEdge() throws {
     _ = NSApplication.shared
     var prefs = Preferences()
     prefs.compactMenuBar = true
@@ -135,6 +171,8 @@ private func renderImage(_ image: NSImage) throws -> NSBitmapImageRep {
         let bitmap = try renderImage(meters.image(cpu: 100, ram: value, thermal: .nominal))
         let number = MenuBarFormat.percent(value) as NSString
         let numberStart = Int(bitmap.size.width + meters.nativeGap - 8 - ceil(number.size(withAttributes: [.font: font]).width))
+        #expect(numberStart == 28 + 8)
+        #expect(bitmap.alpha(0, 9) > 0.5)
         #expect(bitmap.alpha(numberStart - 9, 9) > 0.5)
         #expect((numberStart - 8..<numberStart).allSatisfy { bitmap.alpha($0, 9) == 0 })
     }
@@ -191,7 +229,8 @@ private extension NSBitmapImageRep {
         let missing = try renderMeter(style, value: nil)
         let idle = try renderMeter(style, value: 0)
         let full = try renderMeter(style, value: 100)
-        #expect(missing.alpha(x, y) == 0)
+        #expect(missing.alpha(3, 9) > 0.9 && missing.alpha(3, 6) == 0)
+        #expect(missing.pixelsWide == 2 * (6 + 8 + 28 + 8 + 19))
         #expect((0.15...0.4).contains(idle.alpha(x, y)))
         #expect(full.alpha(x, y) > 0.9)
     }
