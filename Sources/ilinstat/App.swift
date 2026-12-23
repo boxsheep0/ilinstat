@@ -21,6 +21,8 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDelega
 #if APP_STORE
     private var history = StoreHistory()
     private let coffee = NSMenuItem(title: "", action: #selector(showCoffee), keyEquivalent: "")
+    private let support = NSMenuItem(title: "", action: #selector(openStorePage(_:)), keyEquivalent: "")
+    private let privacy = NSMenuItem(title: "", action: #selector(openStorePage(_:)), keyEquivalent: "")
     private var tips: CoffeePanel?
 #endif
     private var panel: MenuBarPanel?
@@ -51,6 +53,11 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDelega
         options.addItem(login)
 #if APP_STORE
         options.addItem(coffee)
+        options.addItem(.separator())
+        for link in [support, privacy] {
+            link.target = self
+            options.addItem(link)
+        }
 #endif
         options.addItem(.separator())
         options.addItem(quit)
@@ -235,6 +242,8 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDelega
         quit.title = language.quit
 #if APP_STORE
         coffee.title = language.coffee + "…"
+        support.title = language.text("Support", "聯絡支援", "联系支持")
+        privacy.title = language.text("Privacy Policy", "隱私政策", "隐私政策")
 #endif
         fonts = ReadingFonts(preferences.fonts)
         let font = fonts.menuLatin
@@ -329,6 +338,12 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDelega
     @objc private func showCoffee() {
         closePanel()
         tips?.show(language: language)
+    }
+
+    @objc private func openStorePage(_ sender: NSMenuItem) {
+        let page = sender === privacy ? "PRIVACY" : "SUPPORT"
+        guard let url = URL(string: "https://github.com/boxsheep0/ilinstat/blob/main/docs/\(page).md") else { return }
+        NSWorkspace.shared.open(url)
     }
 #endif
 

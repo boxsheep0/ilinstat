@@ -7,6 +7,8 @@ mkdir -p "$dir"
 cp Info.plist "$dir/Info.plist"
 plutil -replace CFBundleIdentifier -string '$(PRODUCT_BUNDLE_IDENTIFIER)' "$dir/Info.plist"
 plutil -insert LSApplicationCategoryType -string public.app-category.utilities "$dir/Info.plist"
+# StoreKit uses the OS implementation. The app ships no encryption of its own.
+plutil -insert ITSAppUsesNonExemptEncryption -bool NO "$dir/Info.plist"
 plutil -insert CFBundleDisplayName -string ilinstat "$dir/Info.plist"
 plutil -insert CFBundleInfoDictionaryVersion -string 6.0 "$dir/Info.plist"
 icons=$dir/ilinstat.iconset
