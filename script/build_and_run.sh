@@ -14,6 +14,13 @@ app="$stage/ilinstat.app"
 destination="$PWD/dist/ilinstat.app"
 id=$(plutil -extract CFBundleIdentifier raw Info.plist)
 options=(-c release -Xswiftc -Osize)
+# With Xcode 27, Clang can mistake the macOS 13 deployment target for the SDK
+# version and select legacy controls. Pass the active SDK to the link step.
+sdk_version=$(xcrun --sdk macosx --show-sdk-version)
+if [[ "$sdk_version" == 27.* ]]; then
+    sdk=$(xcrun --sdk macosx --show-sdk-path)
+    options+=(-Xswiftc -Xclang-linker -Xswiftc "-isysroot$sdk")
+fi
 if [[ "$mode" == --package ]]; then
     options+=(--arch arm64 --arch x86_64)
 fi

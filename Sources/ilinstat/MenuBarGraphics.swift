@@ -57,7 +57,7 @@ struct MenuBarGraphics {
             drawMeter(cpuStyle, value: cpu, in: cpuFrame, context: context)
             drawMeter(ramStyle, value: ram, in: ramFrame, context: context)
             if thermalIcon {
-                drawThermal(thermal)
+                ThermalGlyph.draw(thermal, in: thermalFrame)
             } else {
                 drawText(language.thermalLabel(thermal), startingAt: thermalFrame.minX)
             }
@@ -114,13 +114,31 @@ struct MenuBarGraphics {
             context.fill(fill)
         }
     }
+}
 
-    private func drawThermal(_ state: ProcessInfo.ThermalState) {
+/// The dashboard and menu bar show the same four states, even on macOS 13.
+enum ThermalGlyph {
+    static func image(for state: ProcessInfo.ThermalState) -> NSImage {
+        let icon = NSImage(size: NSSize(width: 23, height: 22), flipped: false) { frame in
+            draw(state, in: frame)
+            return true
+        }
+        icon.isTemplate = true
+        return icon
+    }
+
+    static func draw(_ state: ProcessInfo.ThermalState, in frame: CGRect) {
+        guard let context = NSGraphicsContext.current?.cgContext else { return }
+        context.saveGState()
+        defer { context.restoreGState() }
+        context.translateBy(x: frame.minX, y: frame.minY)
+        context.scaleBy(x: frame.width / 19, y: frame.height / 18)
+        let thermalFrame = CGRect(x: 0, y: 0, width: 19, height: 18)
         func symbol(_ name: String, in rect: CGRect) {
             let config = NSImage.SymbolConfiguration(pointSize: 24, weight: .semibold)
             guard let icon = NSImage(systemSymbolName: name, accessibilityDescription: nil)?
                     .withSymbolConfiguration(config) else {
-                drawText("?", startingAt: rect.minX)
+                ("?" as NSString).draw(at: rect.origin, withAttributes: [.foregroundColor: NSColor.black])
                 return
             }
             let scale = min(rect.width / icon.size.width, rect.height / icon.size.height)
@@ -147,7 +165,7 @@ struct MenuBarGraphics {
             let x = thermalFrame.minX
             symbol("flame.fill", in: CGRect(x: x, y: 0, width: 12, height: 18))
             symbol("flame.fill", in: CGRect(x: x + 12, y: 1, width: 7, height: 11))
-        @unknown default: drawText("?", startingAt: thermalFrame.minX)
+        @unknown default: symbol("questionmark", in: thermalFrame)
         }
     }
 }

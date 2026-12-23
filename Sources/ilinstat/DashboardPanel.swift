@@ -44,7 +44,7 @@ class MenuBarPanel: NSPanel {
         if #available(macOS 26.0, *) {
             let glass = NSGlassEffectView(frame: content.bounds)
             glass.style = .regular
-            glass.cornerRadius = 22
+            glass.cornerRadius = PanelStyle.radius
             glass.contentView = content
             contentView = glass
         } else {
@@ -81,13 +81,17 @@ final class DashboardPanel: MenuBarPanel {
     private let dashboard: DashboardView
 
     init(anchor: NSRect, screen: NSScreen, options: NSMenu, language: AppLanguage,
-         onSettings: @escaping () -> Void) {
-        dashboard = DashboardView(options: options, language: language, onSettings: onSettings)
+         thermal: ProcessInfo.ThermalState, onSettings: @escaping () -> Void) {
+        dashboard = DashboardView(options: options, language: language, thermal: thermal, onSettings: onSettings)
         super.init(anchor: anchor, screen: screen, body: dashboard)
     }
 
     func update(cpu: CPUUsage?, ram: MemoryUsage?) {
         dashboard.update(cpu: cpu, ram: ram)
+    }
+
+    func update(thermal: ProcessInfo.ThermalState) {
+        dashboard.update(thermal: thermal)
     }
 
     func sampleProcesses() {

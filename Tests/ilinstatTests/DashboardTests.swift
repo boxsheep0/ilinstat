@@ -17,7 +17,8 @@ import Testing
 
 @MainActor
 @Test func dashboardPlacement() {
-    let size = NSSize(width: 364, height: 498)
+    _ = NSApplication.shared
+    let size = DashboardView(options: NSMenu(), language: .english, thermal: .nominal, onSettings: {}).frame.size
     let visible = NSRect(x: -1280, y: 60, width: 1280, height: 720)
     for x in [-1280, -950, -160] {
         let button = NSRect(x: x, y: 780, width: 160, height: 22)
@@ -37,7 +38,7 @@ import Testing
 @MainActor
 @Test func dashboardRowsAndWarmup() {
     _ = NSApplication.shared
-    let dashboard = DashboardView(options: NSMenu(), language: .traditional, onSettings: {})
+    let dashboard = DashboardView(options: NSMenu(), language: .traditional, thermal: .nominal, onSettings: {})
     func fields(_ view: NSView) -> [NSTextField] {
         if view.isHidden { return [] }
         if let label = view as? NSTextField { return [label] }
@@ -73,7 +74,7 @@ import Testing
     _ = NSApplication.shared
     for language in [AppLanguage.english, .traditional, .simplified] {
         var opened = false
-        let view = DashboardView(options: NSMenu(), language: language) { opened = true }
+        let view = DashboardView(options: NSMenu(), language: language, thermal: .critical) { opened = true }
         let buttons = view.subviews.compactMap { $0 as? NSButton }
         let gear = try #require(buttons.first { $0.toolTip == language.settings })
         _ = gear.sendAction(gear.action, to: gear.target)
@@ -83,15 +84,48 @@ import Testing
         let gb: UInt64 = 1_073_741_824
         view.update(cpu: CPUUsage(user: 100, system: 0, idle: 0),
                     ram: MemoryUsage(app: 150 * gb, wired: 120 * gb, compressed: 110 * gb, total: 512 * gb))
-        for labels in [language.cpuLabels, language.ramLabels] {
-            let legend = view.subviews.flatMap { $0.subviews }.compactMap { $0 as? NSTextField }.filter { field in
-                labels.contains { field.stringValue.hasPrefix($0 + "  ") }
+        let fields = view.subviews.flatMap { $0.subviews }.compactMap { $0 as? NSTextField }
+        let labels = fields.filter { $0.identifier?.rawValue == "legendLabel" }
+        let values = fields.filter { $0.identifier?.rawValue == "legendValue" }
+        #expect(labels.map(\.stringValue) == language.cpuLabels + language.ramLabels)
+        #expect(values.map(\.stringValue) == ["100.0%", "0.0%", "0.0%", "150.0 GB", "120.0 GB", "110.0 GB"])
+        #expect(fields.contains { $0.stringValue == "380.0 / 512 GB" })
+        for row in [labels, values] {
+            for field in row {
+                #expect(field.intrinsicContentSize.width <= field.frame.width)
+                #expect(field.frame.maxX <= (field.superview?.bounds.width ?? 0))
             }
-            try #require(legend.count == 3)
-            for (left, right) in zip(legend, legend.dropFirst()) {
-                #expect(left.frame.maxX + 11 <= right.frame.minX)
+            for (left, right) in zip(row, row.dropFirst()) where left.superview === right.superview {
+                #expect(left.frame.maxX < right.frame.minX)
             }
-            #expect(legend[2].frame.maxX <= (legend[2].superview?.bounds.width ?? 0) + 1)
+        }
+    }
+}
+
+@MainActor
+@Test func liveThermalHeader() throws {
+    _ = NSApplication.shared
+    for language in [AppLanguage.english, .traditional, .simplified] {
+        let view = DashboardView(options: NSMenu(), language: language, thermal: .fair, onSettings: {})
+        let field = try #require(view.subviews.first { $0.identifier?.rawValue == "thermalState" } as? NSTextField)
+        let icon = try #require(view.subviews.compactMap { $0 as? NSImageView }.first)
+        let buttons = view.subviews.compactMap { $0 as? NSButton }
+        #expect(field.stringValue == language.thermalLabel(.fair))
+        #expect(view.frame.height <= 560)
+        for state in MenuBarFormat.states {
+            view.update(thermal: state)
+            #expect(field.stringValue == language.thermalLabel(state))
+            #expect(field.accessibilityLabel()?.contains(language.thermal) == true)
+            #expect(icon.image?.isTemplate == true)
+            #expect(field.intrinsicContentSize.width <= field.frame.width)
+            #expect(buttons.allSatisfy { $0.frame.minX > field.frame.minX + field.intrinsicContentSize.width })
+        }
+        if #available(macOS 26.0, *) {
+            #expect(buttons.count == 3)
+            #expect(buttons.allSatisfy { $0.bezelStyle == .glass })
+            #expect(buttons.filter { $0.borderShape == .circle }.count == 2)
+            let settings = SettingsView(preferences: Preferences()) { _ in }
+            #expect(settings.subviews.compactMap { $0 as? NSPopUpButton }.allSatisfy { $0.borderShape == .capsule })
         }
     }
 }

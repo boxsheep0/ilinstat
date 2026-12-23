@@ -99,6 +99,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDelega
             guard self.timer != nil else { return }
             self.thermal = ProcessInfo.processInfo.thermalState
             self.render()
+            self.dashboard?.update(thermal: self.thermal)
         }
     }
 
@@ -207,7 +208,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDelega
     private func showDashboard() {
         guard timer != nil, let placement else { return }
         let view = DashboardPanel(anchor: placement.anchor, screen: placement.screen, options: options,
-                                  language: language) { [weak self] in self?.showSettings() }
+                                  language: language, thermal: thermal) { [weak self] in self?.showSettings() }
         view.update(cpu: previousCPU, ram: previousRAM)
         present(view)
         startIntervals()

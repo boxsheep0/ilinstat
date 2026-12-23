@@ -42,55 +42,55 @@ final class SettingsView: NSView {
     init(preferences: Preferences, onChange: @escaping (Preferences) -> Void) {
         self.preferences = preferences
         self.onChange = onChange
-        super.init(frame: NSRect(x: 0, y: 0, width: 336, height: 416))
+        super.init(frame: NSRect(x: 0, y: 0, width: PanelStyle.width, height: 456))
 
         heading.font = .systemFont(ofSize: 17, weight: .semibold)
-        heading.frame = NSRect(x: 18, y: 17, width: 205, height: 24)
+        heading.frame = NSRect(x: 22, y: 19, width: 205, height: 24)
         addSubview(heading)
-        done.frame = NSRect(x: 239, y: 11, width: 83, height: 34)
-        done.bezelStyle = .rounded
+        done.usePanelStyle()
+        done.frame = NSRect(x: bounds.width - 99, y: 13, width: 84, height: 36)
         done.keyEquivalent = "\r"
         done.target = self
         done.action = #selector(dismiss)
         addSubview(done)
 
-        addPicker(language, y: 51)
-        addSection(displaySection, y: 89)
-        addPicker(cpuStyle, y: 122)
-        addPicker(ramStyle, y: 157)
-        addPicker(thermalStyle, y: 192)
+        addPicker(language, y: 59)
+        addSection(displaySection, y: 100, height: 188)
+        addPicker(cpuStyle, y: 131)
+        addPicker(ramStyle, y: 169)
+        addPicker(thermalStyle, y: 207)
 
-        compactLabel.frame = NSRect(x: 18, y: 232, width: 230, height: 20)
+        compactLabel.frame = NSRect(x: 26, y: 250, width: 230, height: 20)
         compact.sizeToFit()
-        compact.setFrameOrigin(NSPoint(x: 316 - compact.frame.width, y: 242 - compact.frame.height / 2))
+        compact.setFrameOrigin(NSPoint(x: bounds.width - 28 - compact.frame.width, y: 260 - compact.frame.height / 2))
         compact.state = preferences.compactMenuBar ? .on : .off
         compact.target = self
         compact.action = #selector(toggleCompact)
         addSubview(compactLabel)
         addSubview(compact)
 
-        addSection(intervalSection, y: 266)
+        addSection(intervalSection, y: 298, height: 146)
         for (index, picker) in pickers.enumerated() {
-            addPicker(picker, y: 299 + CGFloat(index) * 35)
+            addPicker(picker, y: 329 + CGFloat(index) * 38)
         }
         localize()
     }
 
     required init?(coder: NSCoder) { nil }
 
-    private func addSection(_ section: NSTextField, y: CGFloat) {
-        let divider = NSBox(frame: NSRect(x: 20, y: y, width: 296, height: 1))
-        divider.boxType = .separator
-        addSubview(divider)
-        section.font = .systemFont(ofSize: 12, weight: .medium)
-        section.textColor = .secondaryLabelColor
-        section.frame = NSRect(x: 18, y: y + 10, width: 296, height: 19)
+    private func addSection(_ section: NSTextField, y: CGFloat, height: CGFloat) {
+        let inset = PanelStyle.inset
+        addSubview(PanelStyle.group(in: NSRect(x: inset, y: y, width: bounds.width - 2 * inset, height: height)))
+        section.font = .systemFont(ofSize: 12, weight: .semibold)
+        section.textColor = .labelColor
+        section.frame = NSRect(x: 26, y: y + 10, width: 296, height: 19)
         addSubview(section)
     }
 
     private func addPicker(_ picker: SettingPicker, y: CGFloat) {
-        picker.caption.frame = NSRect(x: 18, y: y + 5, width: 135, height: 20)
-        picker.frame = NSRect(x: 155, y: y, width: 165, height: 30)
+        picker.caption.frame = NSRect(x: 26, y: y + 5, width: 146, height: 20)
+        picker.frame = NSRect(x: 183, y: y, width: 183, height: 30)
+        if #available(macOS 26.0, *) { picker.borderShape = .capsule }
         picker.target = self
         picker.action = #selector(selected)
         addSubview(picker.caption)

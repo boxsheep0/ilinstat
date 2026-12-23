@@ -21,57 +21,77 @@ enum DashboardFormat {
 final class DashboardView: NSView {
     private let cpu: UsageSection
     private let ram: UsageSection
+    private let language: AppLanguage
+    private let thermalIcon = NSImageView()
+    private let thermalText = dashboardLabel("", font: .systemFont(ofSize: 17, weight: .semibold))
     private let options: NSMenu
     private let onSettings: () -> Void
     override var isFlipped: Bool { true }
 
-    init(options: NSMenu, language: AppLanguage, onSettings: @escaping () -> Void) {
+    init(options: NSMenu, language: AppLanguage, thermal: ProcessInfo.ThermalState,
+         onSettings: @escaping () -> Void) {
         self.options = options
+        self.language = language
         self.onSettings = onSettings
-        cpu = UsageSection(title: "CPU", symbol: "cpu", labels: language.cpuLabels,
+        cpu = UsageSection(title: "CPU", labels: language.cpuLabels,
                            colors: [.systemBlue, .systemOrange, .tertiaryLabelColor], language: language)
-        ram = UsageSection(title: "RAM", symbol: "memorychip", labels: language.ramLabels,
-                           colors: [.systemBlue, .systemOrange, .systemTeal], language: language)
-        let width = UsageSection.size.width + 40
-        let height = UsageSection.size.height * 2 + 100
+        ram = UsageSection(title: "RAM", labels: language.ramLabels,
+                           colors: [.systemPurple, .systemTeal, .systemOrange], language: language)
+        let width = PanelStyle.width
+        let height = UsageSection.size.height * 2 + 82
         super.init(frame: NSRect(x: 0, y: 0, width: width, height: height))
 
-        cpu.setFrameOrigin(NSPoint(x: 20, y: 16))
-        ram.setFrameOrigin(NSPoint(x: 20, y: cpu.frame.maxY + 28))
+        thermalIcon.frame = NSRect(x: 21, y: 20, width: 24, height: 22)
+        thermalIcon.setAccessibilityElement(false)
+        thermalText.frame = NSRect(x: 50, y: 19, width: 102, height: 24)
+        thermalText.identifier = .init("thermalState")
+        addSubview(thermalIcon)
+        addSubview(thermalText)
+        update(thermal: thermal)
+
+        cpu.setFrameOrigin(NSPoint(x: PanelStyle.inset, y: 60))
+        ram.setFrameOrigin(NSPoint(x: PanelStyle.inset, y: cpu.frame.maxY + 10))
         addSubview(cpu)
         addSubview(ram)
-        for y in [cpu.frame.maxY + 13, ram.frame.maxY + 12] {
-            let separator = NSBox(frame: NSRect(x: 20, y: y, width: width - 40, height: 1))
-            separator.boxType = .separator
-            addSubview(separator)
-        }
-
         let activity = NSButton(title: language.activityMonitor, target: self, action: #selector(openActivityMonitor))
         activity.image = NSImage(systemSymbolName: "arrow.up.right", accessibilityDescription: nil)?
             .withSymbolConfiguration(.init(pointSize: 10, weight: .medium))
         activity.imagePosition = .imageTrailing
-        activity.isBordered = false
+        activity.usePanelStyle()
         activity.font = .systemFont(ofSize: 12, weight: .medium)
-        activity.contentTintColor = .labelColor
         activity.sizeToFit()
-        activity.frame = NSRect(x: 18, y: height - 36, width: activity.frame.width + 6, height: 24)
+        let activityWidth = min(activity.frame.width + 6, width - 222)
+        activity.frame = NSRect(x: width - 99 - activityWidth, y: 13, width: activityWidth, height: 36)
         addSubview(activity)
 
         func addButton(_ symbol: String, _ label: String, x: CGFloat, action: Selector) {
             let image = NSImage(systemSymbolName: symbol, accessibilityDescription: label)!
             let button = NSButton(image: image, target: self, action: action)
-            button.isBordered = false
-            button.contentTintColor = .labelColor
-            button.frame = NSRect(x: x, y: height - 37, width: 26, height: 26)
+            button.usePanelStyle(circular: true)
+            button.symbolConfiguration = .init(pointSize: 15, weight: .medium)
+            button.frame = NSRect(x: x, y: 13, width: 36, height: 36)
             button.toolTip = label
             button.setAccessibilityLabel(label)
             addSubview(button)
         }
-        addButton("gearshape", language.settings, x: width - 76, action: #selector(showSettings))
-        addButton("ellipsis.circle", language.options, x: width - 43, action: #selector(showOptions))
+        addButton("gearshape", language.settings, x: width - 92, action: #selector(showSettings))
+        addButton("ellipsis", language.options, x: width - 50, action: #selector(showOptions))
     }
 
     required init?(coder: NSCoder) { nil }
+
+    func update(thermal: ProcessInfo.ThermalState) {
+        let label = language.thermalLabel(thermal)
+        thermalText.stringValue = label
+        thermalText.setAccessibilityLabel("\(language.thermal), \(label)")
+        thermalIcon.image = ThermalGlyph.image(for: thermal)
+        thermalIcon.contentTintColor = switch thermal {
+        case .nominal: .systemTeal
+        case .fair: .systemOrange
+        case .serious, .critical: .systemRed
+        @unknown default: .secondaryLabelColor
+        }
+    }
 
     func update(cpu usage: CPUUsage?, ram memory: MemoryUsage?) {
         if let usage {
@@ -119,59 +139,66 @@ private func dashboardLabel(_ text: String, font: NSFont, color: NSColor = .labe
 }
 
 private final class UsageSection: NSView {
-    static let size = NSSize(width: 324, height: 199)
+    static let size = NSSize(width: PanelStyle.width - PanelStyle.inset * 2, height: 232)
     override var isFlipped: Bool { true }
 
-    private let percent = dashboardLabel("–", font: .monospacedDigitSystemFont(ofSize: 21, weight: .semibold))
-    private let detail = dashboardLabel("", font: .monospacedDigitSystemFont(ofSize: 12, weight: .regular),
-                                        color: .secondaryLabelColor)
-    private let meter = Meter()
-    private let legend: [NSTextField]
-    private let labels: [String]
+    private let percent = dashboardLabel("–", font: .monospacedDigitSystemFont(ofSize: 16, weight: .semibold))
+    private let detail = dashboardLabel("", font: .monospacedDigitSystemFont(ofSize: 12, weight: .regular))
+    private let ring = BreakdownRing()
+    private let values: [NSTextField]
     private let rows = (0..<5).map { _ in ProcessRow() }
     private let status: NSTextField
     private let noProcesses: String
 
-    init(title: String, symbol: String, labels: [String], colors: [NSColor], language: AppLanguage) {
-        self.labels = labels
+    init(title: String, labels: [String], colors: [NSColor], language: AppLanguage) {
         status = dashboardLabel(language.sampling, font: .systemFont(ofSize: 13), color: .secondaryLabelColor)
         noProcesses = language.noProcesses
-        legend = labels.map { dashboardLabel($0 + "  –", font: .monospacedDigitSystemFont(ofSize: 12, weight: .regular)) }
+        values = labels.map { _ in
+            dashboardLabel("–", font: .monospacedDigitSystemFont(ofSize: 13, weight: .medium))
+        }
         super.init(frame: NSRect(origin: .zero, size: Self.size))
         setAccessibilityElement(true)
         setAccessibilityRole(.group)
         setAccessibilityLabel(title)
-        let width = bounds.width
-        let icon = NSImageView(image: NSImage(systemSymbolName: symbol, accessibilityDescription: nil)!)
-        icon.symbolConfiguration = .init(pointSize: 16, weight: .medium)
-        icon.frame = NSRect(x: 0, y: 3, width: 21, height: 21)
-        addSubview(icon)
-        let heading = dashboardLabel(title, font: .systemFont(ofSize: 16, weight: .semibold))
-        heading.frame = NSRect(x: 26, y: 3, width: 64, height: 22)
-        addSubview(heading)
-        percent.frame = NSRect(x: width - 78, y: 0, width: 80, height: 28)
-        percent.alignment = .right
+        addSubview(PanelStyle.group(in: bounds))
+        ring.frame = NSRect(x: 14, y: 14, width: 66, height: 66)
+        ring.colors = colors
+        ring.setAccessibilityElement(false)
+        addSubview(ring)
+        percent.frame = NSRect(x: 18, y: 36, width: 58, height: 22)
+        percent.alignment = .center
         addSubview(percent)
+
+        let heading = dashboardLabel(title, font: .systemFont(ofSize: 17, weight: .semibold))
+        heading.frame = NSRect(x: 94, y: 12, width: 62, height: 22)
+        addSubview(heading)
         detail.alignment = .right
+        detail.frame = NSRect(x: 158, y: 15, width: bounds.width - 172, height: 19)
         addSubview(detail)
-        meter.frame = NSRect(x: 0, y: 34, width: width, height: 8)
-        meter.colors = colors
-        addSubview(meter)
-        for index in legend.indices {
-            let label = legend[index]
+        // Three fixed columns keep the keys still as samples change.
+        let starts: [CGFloat] = [94, 180, 262, bounds.width - 8]
+        for i in labels.indices {
+            let x = starts[i]
+            let width = starts[i + 1] - x - 4
             let dot = NSImageView(image: NSImage(systemSymbolName: "circle.fill", accessibilityDescription: nil)!)
-            dot.contentTintColor = colors[index]
-            dot.frame = NSRect(x: 0, y: 53, width: 8, height: 8)
+            dot.contentTintColor = colors[i]
+            dot.frame = NSRect(x: x + 2, y: 45, width: 8, height: 8)
+            dot.setAccessibilityElement(false)
             addSubview(dot)
+            let label = dashboardLabel(labels[i], font: .systemFont(ofSize: 11.5))
+            label.frame = NSRect(x: x + 13, y: 40, width: width - 13, height: 18)
+            label.identifier = .init("legendLabel")
             addSubview(label)
-            dots.append(dot)
+            values[i].frame = NSRect(x: x, y: 58, width: width, height: 19)
+            values[i].identifier = .init("legendValue")
+            values[i].setAccessibilityLabel(labels[i])
+            addSubview(values[i])
         }
-        layoutLegend()
         for (index, row) in rows.enumerated() {
-            row.frame = NSRect(x: 0, y: 74 + index * 25, width: Int(width), height: 25)
+            row.frame = NSRect(x: 15, y: 88 + CGFloat(index) * 27, width: bounds.width - 30, height: 27)
             addSubview(row)
         }
-        status.frame = NSRect(x: 0, y: 124, width: width, height: 22)
+        status.frame = NSRect(x: 0, y: 143, width: bounds.width, height: 22)
         status.alignment = .center
         addSubview(status)
         toolTip = language.readableOnly
@@ -179,37 +206,11 @@ private final class UsageSection: NSView {
 
     required init?(coder: NSCoder) { nil }
 
-    private var dots: [NSImageView] = []
-
-    private func layoutLegend() {
-        // Allow space for longer translations and three-digit memory readings.
-        var gap: CGFloat = 0
-        for size: CGFloat in [12, 11, 10] {
-            for field in legend {
-                field.font = .monospacedDigitSystemFont(ofSize: size, weight: .regular)
-                field.sizeToFit()
-            }
-            let occupied = legend.reduce(CGFloat.zero) { $0 + $1.frame.width + 11 }
-            gap = (bounds.width - occupied) / CGFloat(legend.count - 1)
-            if gap >= 5 { break }
-        }
-        var x: CGFloat = 0
-        for (i, field) in legend.enumerated() {
-            dots[i].setFrameOrigin(NSPoint(x: x.rounded(), y: 53))
-            field.setFrameOrigin(NSPoint(x: x.rounded() + 11, y: (57 - field.frame.height / 2).rounded()))
-            x += 11 + field.frame.width + gap
-        }
-    }
-
-    func update(percent value: Int, parts: [UInt64], total: UInt64, values: [String], detail text: String = "") {
+    func update(percent value: Int, parts: [UInt64], total: UInt64, values text: [String], detail capacity: String = "") {
         percent.stringValue = "\(value)%"
-        detail.stringValue = text
-        detail.frame = NSRect(x: 90, y: 7, width: bounds.width - 98 - percent.intrinsicContentSize.width, height: 18)
-        meter.fractions = parts.map { CGFloat($0) / CGFloat(total) }
-        for index in legend.indices {
-            legend[index].stringValue = "\(labels[index])  \(values[index])"
-        }
-        layoutLegend()
+        detail.stringValue = capacity
+        ring.fractions = parts.map { CGFloat($0) / CGFloat(total) }
+        for (field, value) in zip(values, text) { field.stringValue = value }
     }
 
     func show(_ readings: [ProcessReading], format: (Double) -> String) {
@@ -236,7 +237,7 @@ private final class ProcessRow: NSView {
     init() {
         super.init(frame: .zero)
         isHidden = true
-        icon.frame = NSRect(x: 0, y: 3, width: 19, height: 19)
+        icon.frame = NSRect(x: 0, y: 3, width: 21, height: 21)
         icon.imageScaling = .scaleProportionallyUpOrDown
         icon.contentTintColor = .secondaryLabelColor
         icon.image = NSImage(systemSymbolName: "gearshape", accessibilityDescription: nil)
@@ -261,32 +262,37 @@ private final class ProcessRow: NSView {
         value.stringValue = text
         toolTip = "\(reading.name) · PID \(reading.pid)"
         let valueWidth = max(58, value.intrinsicContentSize.width + 5)
-        value.frame = NSRect(x: bounds.width + 2 - valueWidth, y: 4, width: valueWidth, height: 17)
+        value.frame = NSRect(x: bounds.width + 2 - valueWidth, y: 5, width: valueWidth, height: 18)
         let pidWidth = showPID ? pid.intrinsicContentSize.width + 5 : 0
-        let available = value.frame.minX - 34 - pidWidth
+        let available = value.frame.minX - 38 - pidWidth
         let nameWidth = showPID ? min(name.intrinsicContentSize.width + 6, available) : available
-        name.frame = NSRect(x: 25, y: 4, width: nameWidth, height: 17)
-        pid.frame = NSRect(x: name.frame.maxX + 3, y: 4, width: pidWidth, height: 16)
+        name.frame = NSRect(x: 28, y: 5, width: nameWidth, height: 17)
+        pid.frame = NSRect(x: name.frame.maxX + 3, y: 5, width: pidWidth, height: 16)
     }
 }
 
-private final class Meter: NSView {
+private final class BreakdownRing: NSView {
     var colors = [NSColor]()
     var fractions = [CGFloat]() {
         didSet { needsDisplay = true }
     }
 
     override func draw(_ dirtyRect: NSRect) {
-        let radius = bounds.height / 2
-        NSBezierPath(roundedRect: bounds, xRadius: radius, yRadius: radius).addClip()
-        NSColor.quaternaryLabelColor.setFill()
-        bounds.fill()
-        var x: CGFloat = 0
-        for (color, fraction) in zip(colors, fractions) {
-            let width = bounds.width * fraction
-            color.setFill()
-            NSRect(x: x, y: 0, width: width, height: bounds.height).fill()
-            x += width
+        guard let context = NSGraphicsContext.current?.cgContext else { return }
+        let line: CGFloat = 6
+        let track = bounds.insetBy(dx: line / 2, dy: line / 2)
+        context.setLineWidth(line)
+        NSColor.quaternaryLabelColor.setStroke()
+        context.strokeEllipse(in: track)
+        // The unfilled arc represents available RAM. CPU includes its own idle segment.
+        var start = CGFloat.pi / 2
+        for (color, fraction) in zip(colors, fractions) where fraction > 0 {
+            let end = start - fraction * 2 * .pi
+            color.setStroke()
+            context.addArc(center: CGPoint(x: bounds.midX, y: bounds.midY), radius: track.width / 2,
+                           startAngle: start, endAngle: end, clockwise: true)
+            context.strokePath()
+            start = end
         }
     }
 }

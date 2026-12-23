@@ -28,13 +28,17 @@ This builds, signs and launches `~/Applications/ilinstat.app`. Use `--install-lo
 
 ## Using ilinstat
 
+The dashboard always shows the current thermal state with both an icon and a name. Each ring shows the total used in the center, with colored segments for the breakdown. The two lists rank CPU and memory independently.
+
+<img src="Assets/dashboard-en.jpg" width="392" alt="Dark Liquid Glass dashboard with sample thermal, CPU and memory readings">
+
 Click the readings to toggle the dashboard. Hover over a process to see its full name and PID. Press Esc to close. Right-click the readings or click **⋯** to toggle **Open at Login** or quit.
 
 Click the gear in the dashboard or right-click the readings and choose **Settings**. Changes apply immediately and persist across launches.
 
 - **Language** follows macOS by default. You can select English, 繁體中文 or 简体中文.
 - **Menu bar** lets you choose a percentage (default), ring, vertical bar or horizontal bar separately for CPU and RAM. Hover over any graphical display for exact readings.
-- **Thermal state** defaults to text. Choose **Icon** for a breeze (Normal), heat waves (Warm), a flame (Hot) or two flames (Critical).
+- **Thermal state** defaults to text in the menu bar. Choose **Icon** for a breeze (Normal), heat waves (Warm), a flame (Hot) or two flames (Critical).
 - **Compact menu bar** hides the CPU and RAM labels. The order stays the same, e.g. `12% 68% Warm`.
 - **Update intervals** are independent for CPU, RAM and top processes. Choose 1, 2, 3, 5, 10, 15, 30 or 60 seconds. The defaults are 2, 5 and 2 seconds respectively.
 
