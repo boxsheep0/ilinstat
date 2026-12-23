@@ -66,6 +66,7 @@ enum AppLanguage: String, CaseIterable, Sendable {
     var personality: String { text("Personality", "性格", "性格") }
     var customLength: String { text("Up to 10 characters", "最多 10 個字", "最多 10 个字") }
     var compactMenuBar: String { text("Compact menu bar", "精簡選單列", "精简菜单栏") }
+    var meterAccents: String { text("Color accents", "點綴色", "点缀色") }
     var followSystem: String { text("System Default", "跟隨系統", "跟随系统") }
     var intervals: String { text("Update intervals", "更新間隔", "更新间隔") }
     var processes: String { text("Top processes", "程序排行", "进程排行") }
@@ -97,6 +98,13 @@ enum AppLanguage: String, CaseIterable, Sendable {
         case .ring: text("Ring", "圓環", "圆环")
         case .verticalBar: text("Vertical bar", "直條", "竖条")
         case .horizontalBar: text("Horizontal bar", "橫條", "横条")
+        case .catEyes: text("Cat Eyes", "貓瞳孔", "猫瞳孔")
+        case .overtime: text("Overtime", "加班大廈", "加班大厦")
+        case .ink: text("Ink", "活字印刷", "活字印刷")
+        case .moonPhase: text("Moon Phase", "月相", "月相")
+        case .petriDish: text("Petri Dish", "細菌培養皿", "细菌培养皿")
+        case .appleBite: text("Apple Bite", "咬蘋果", "咬苹果")
+        case .officeWorker: text("Office Worker", "打工仔", "打工仔")
         }
     }
 

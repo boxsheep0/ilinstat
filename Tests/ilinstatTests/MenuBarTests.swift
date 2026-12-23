@@ -87,7 +87,11 @@ import Testing
                 #expect(first.isTemplate && last.isTemplate)
                 #expect(first.size.height == 18 && last.size.height == 18)
                 let labeledImage = full.image(cpu: 100, ram: 100, thermal: .critical)
-                #expect(last.size.width < labeledImage.size.width)
+                if cpu == .ink && ram == .ink {
+                    #expect(last.size == labeledImage.size)
+                } else {
+                    #expect(last.size.width < labeledImage.size.width)
+                }
                 let small = compact.image(cpu: 1, ram: 1, thermal: .nominal)
                 if cpu == .percentage || ram == .percentage {
                     #expect(small.size.width < last.size.width)
@@ -249,4 +253,77 @@ private extension NSBitmapImageRep {
         icons.insert(pixels)
     }
     #expect(icons.count == 4)
+}
+
+@MainActor
+@Test func colorAndReactionFramesKeepTypographyAndGap() throws {
+    _ = NSApplication.shared
+    let font = ReadingFonts(.init(latin: "Futura")).menuLatin
+    let styles: [UsageStyle] = [.catEyes, .overtime, .ink, .moonPhase, .petriDish, .appleBite, .officeWorker]
+    var prefs = Preferences()
+    prefs.compactMenuBar = true
+    for style in styles {
+        prefs.cpuStyle = style
+        prefs.ramStyle = .catEyes
+        let cpuWidth = Int(UsageMeter(style, label: "CPU", font: font).width)
+        for icons in [true, false] {
+            prefs.thermalIcon = icons
+            prefs.meterAccents = false
+            let mono = try #require(MenuBarGraphics(preferences: prefs, font: font))
+            let reference = mono.image(cpu: 0, ram: 100, thermal: .nominal)
+            #expect(reference.isTemplate)
+            prefs.meterAccents = true
+            let color = try #require(MenuBarGraphics(preferences: prefs, font: font))
+            for dark in [false, true] {
+                let still = color.image(cpu: 57, ram: 66, thermal: .critical, dark: dark)
+                let moving = color.image(cpu: 97, ram: 5, thermal: .critical, reaction: [.cpu, .ram], dark: dark)
+                #expect(!still.isTemplate && !moving.isTemplate)
+                #expect(still.size == reference.size && moving.size == reference.size)
+                let bitmap = try renderImage(still)
+                let colors = (0..<(cpuWidth * 2)).flatMap { x in
+                    (0..<bitmap.pixelsHigh).compactMap { y in bitmap.colorAt(x: x, y: y)?.usingColorSpace(.sRGB) }
+                }
+                #expect(colors.contains { $0.alphaComponent > 0.3 && $0.saturationComponent > 0.15 }, "\(style)")
+                for start in [cpuWidth, cpuWidth + 8 + 22] {
+                    let end = min(start + 8, bitmap.pixelsWide / 2)
+                    let clear = (start*2..<end*2).allSatisfy { x in
+                        (0..<bitmap.pixelsHigh).allSatisfy { y in bitmap.colorAt(x: x, y: y)?.alphaComponent == 0 }
+                    }
+                    #expect(clear, "\(style) gap at \(start)")
+                }
+                if icons {
+                    let glyphInk = (bitmap.pixelsWide-38..<bitmap.pixelsWide).flatMap { x in
+                        (0..<bitmap.pixelsHigh).compactMap { y in bitmap.colorAt(x: x, y: y)?.usingColorSpace(.sRGB) }
+                    }.filter { $0.alphaComponent > 0.8 }
+                    #expect(glyphInk.count > 20)
+                    #expect(glyphInk.allSatisfy { ($0.redComponent > 0.5) == dark })
+                }
+            }
+        }
+    }
+}
+
+@MainActor
+@Test func settingsMetersAndSwitchesFitAllLanguages() throws {
+    _ = NSApplication.shared
+    for language in [AppLanguage.english, .traditional, .simplified] {
+        var prefs = Preferences()
+        prefs.language = language
+        prefs.cpuStyle = .officeWorker
+        prefs.ramStyle = .moonPhase
+        let view = SettingsView(preferences: prefs) { _ in }
+        let menus = view.subviews.compactMap { $0 as? NSPopUpButton }.filter {
+            ["cpuStyle","ramStyle"].contains($0.identifier?.rawValue ?? "")
+        }
+        #expect(menus.count == 2)
+        for menu in menus {
+            #expect(menu.itemArray.count == 11)
+            #expect(menu.intrinsicContentSize.width <= menu.frame.width, "\(language) \(menu.intrinsicContentSize)")
+            #expect(menu.itemArray.allSatisfy { $0.image?.isTemplate == true })
+        }
+        for label in view.subviews.compactMap({ $0 as? NSTextField }) where
+            [language.compactMenuBar, language.meterAccents].contains(label.stringValue) {
+            #expect(label.intrinsicContentSize.width <= label.frame.width)
+        }
+    }
 }

@@ -1,12 +1,13 @@
 import AppKit
 
-/// Keep thermal text in the native button title so template tinting doesn't erase emoji colors.
+/// Keep thermal text in the native button title so that emoji retain their colors.
 struct MenuBarGraphics {
     private let font: NSFont
     private let compact: Bool
-    private let cpuStyle: UsageStyle
-    private let ramStyle: UsageStyle
+    private let cpuMeter: UsageMeter
+    private let ramMeter: UsageMeter
     let thermalIcon: Bool
+    let accents: Bool
     private static let iconWidth: CGFloat = 19
     private static let height: CGFloat = 18
     private let labelsWidth: CGFloat
@@ -17,104 +18,83 @@ struct MenuBarGraphics {
                 || preferences.thermalIcon else { return nil }
         self.font = font
         compact = preferences.compactMenuBar
-        cpuStyle = preferences.cpuStyle
-        ramStyle = preferences.ramStyle
+        cpuMeter = UsageMeter(preferences.cpuStyle, label: "CPU", font: font)
+        ramMeter = UsageMeter(preferences.ramStyle, label: "RAM", font: font)
         thermalIcon = preferences.thermalIcon
-        // AppKit normally inserts 2 pt before a native title. Check the live cell
-        // after configuration so other system metrics also get the requested gap.
+        accents = preferences.meterAccents && (preferences.cpuStyle != .percentage || preferences.ramStyle != .percentage)
         nativeGap = thermalIcon ? 0 : 2
-
-        labelsWidth = compact ? 0 : ["CPU", "RAM"].reduce(CGFloat.zero) {
-            $0 + ceil(($1 as NSString).size(withAttributes: [.font: font]).width) + MenuBarFormat.labelGap
+        // Ink already spells the metric, including when Compact is on.
+        func labelWidth(_ label: String, _ style: UsageStyle) -> CGFloat {
+            if preferences.compactMenuBar || style == .ink { return 0 }
+            return ceil((label as NSString).size(withAttributes: [.font: font]).width) + MenuBarFormat.labelGap
         }
+        labelsWidth = labelWidth("CPU", preferences.cpuStyle) + labelWidth("RAM", preferences.ramStyle)
     }
 
-    private func meterWidth(_ style: UsageStyle, value: Int?) -> CGFloat {
-        switch style {
-        case .percentage:
+    private func meterWidth(_ meter: UsageMeter, value: Int?) -> CGFloat {
+        if meter.style == .percentage {
             let text = MenuBarFormat.percent(value) as NSString
             return ceil(text.size(withAttributes: [.font: font]).width)
-        case _ where value == nil: return 6 // Missing sample draws just a dash.
-        case .ring: return 16
-        case .verticalBar: return 8
-        case .horizontalBar: return 28
         }
+        return value == nil ? 6 : meter.width
     }
 
-    func image(cpu: Int?, ram: Int?, thermal: ProcessInfo.ThermalState) -> NSImage {
-        let cpuWidth = meterWidth(cpuStyle, value: cpu)
-        let ramWidth = meterWidth(ramStyle, value: ram)
+    func image(cpu: Int?, ram: Int?, thermal: ProcessInfo.ThermalState,
+               reaction: MeterReaction = [], dark: Bool = false) -> NSImage {
+        let cpuWidth = meterWidth(cpuMeter, value: cpu)
+        let ramWidth = meterWidth(ramMeter, value: ram)
         let width = labelsWidth + cpuWidth + ramWidth
             + 2 * MenuBarFormat.itemGap + (thermalIcon ? Self.iconWidth : 0)
         let size = NSSize(width: width - nativeGap, height: Self.height)
+        let reversed = accents && dark
         let image = NSImage(size: size, flipped: false) { _ in
             guard let context = NSGraphicsContext.current?.cgContext else { return false }
             var right = width
             if thermalIcon {
                 right -= Self.iconWidth
-                ThermalGlyph.draw(thermal, in: CGRect(x: right, y: 0, width: Self.iconWidth, height: Self.height))
+                let box = CGRect(x: right, y: 0, width: Self.iconWidth, height: Self.height)
+                if reversed { context.beginTransparencyLayer(in: box, auxiliaryInfo: nil) }
+                ThermalGlyph.draw(thermal, in: box)
+                if reversed {
+                    context.setBlendMode(.sourceIn)
+                    context.setFillColor(gray: 1, alpha: 1)
+                    context.fill(box)
+                    context.endTransparencyLayer()
+                }
             }
-            for (label, style, value, length) in [("RAM", ramStyle, ram, ramWidth), ("CPU", cpuStyle, cpu, cpuWidth)] {
+            func draw(_ label: String, _ meter: UsageMeter, _ value: Int?, _ length: CGFloat, left: Bool) {
                 right -= MenuBarFormat.itemGap
-                if style == .percentage {
-                    right = drawText(MenuBarFormat.percent(value), endingAt: right)
+                if meter.style == .percentage {
+                    right = drawText(MenuBarFormat.percent(value), endingAt: right, dark: reversed)
                 } else {
                     right -= length
                     let frame = CGRect(x: right, y: 1, width: length, height: 16)
-                    drawMeter(style, value: value, in: frame, context: context)
+                    // One drop per pair, or on the lone eye in a mixed layout.
+                    let sweat = thermal == .critical && (!left || ramMeter.style != .catEyes)
+                    meter.draw(value, in: frame, context: context, left: left, sweat: sweat,
+                               reacting: reaction.contains(left ? .cpu : .ram), accents: accents, dark: reversed)
                 }
-                if !compact {
-                    right = drawText(label, endingAt: right - MenuBarFormat.labelGap)
+                if !compact && meter.style != .ink {
+                    right = drawText(label, endingAt: right - MenuBarFormat.labelGap, dark: reversed)
                 }
             }
+            draw("RAM", ramMeter, ram, ramWidth, left: false)
+            draw("CPU", cpuMeter, cpu, cpuWidth, left: true)
             return true
         }
-        image.isTemplate = true
+        image.isTemplate = !accents
         return image
     }
 
-    private func drawText(_ text: String, endingAt right: CGFloat) -> CGFloat {
-        let attributes: [NSAttributedString.Key: Any] = [.font: font, .foregroundColor: NSColor.black]
+    private func drawText(_ text: String, endingAt right: CGFloat, dark: Bool) -> CGFloat {
+        let attributes: [NSAttributedString.Key: Any] = [
+            .font: font, .foregroundColor: dark ? NSColor.white : NSColor.black
+        ]
         let string = text as NSString
         let bounds = string.size(withAttributes: attributes)
         let x = right - ceil(bounds.width)
         string.draw(at: CGPoint(x: x, y: floor((Self.height - bounds.height) / 2)), withAttributes: attributes)
         return x
-    }
-
-    private func drawMeter(_ style: UsageStyle, value: Int?, in frame: CGRect, context: CGContext) {
-        guard let value else {
-            // A missing sample (e.g. after sleep) is different from an idle CPU.
-            context.setFillColor(gray: 0, alpha: 1)
-            context.fill(CGRect(x: frame.minX, y: frame.midY - 1, width: frame.width, height: 2))
-            return
-        }
-        let fraction = CGFloat(min(100, max(0, value))) / 100
-        context.saveGState()
-        defer { context.restoreGState() }
-        if style == .ring {
-            let thickness: CGFloat = 2.5
-            context.setLineWidth(thickness)
-            context.setStrokeColor(gray: 0, alpha: 0.28)
-            context.strokeEllipse(in: frame.insetBy(dx: thickness / 2, dy: thickness / 2))
-            guard fraction > 0 else { return }
-            context.setStrokeColor(gray: 0, alpha: 1)
-            context.addArc(center: CGPoint(x: frame.midX, y: frame.midY),
-                           radius: (frame.width - thickness) / 2, startAngle: .pi / 2,
-                           endAngle: .pi / 2 - 2 * .pi * fraction, clockwise: true)
-            context.strokePath()
-        } else {
-            let vertical = style == .verticalBar
-            let track = vertical ? frame : frame.insetBy(dx: 0, dy: 4)
-            context.addPath(CGPath(roundedRect: track, cornerWidth: 2.5, cornerHeight: 2.5, transform: nil))
-            context.clip()
-            context.setFillColor(gray: 0, alpha: 0.28)
-            context.fill(track)
-            var fill = track
-            if vertical { fill.size.height *= fraction } else { fill.size.width *= fraction }
-            context.setFillColor(gray: 0, alpha: 1)
-            context.fill(fill)
-        }
     }
 }
 

@@ -9,12 +9,14 @@ import Testing
     var model = Preferences(defaults: defaults)
     #expect(model.language == .system)
     #expect(!model.compactMenuBar)
+    #expect(!model.meterAccents)
     #expect(model.cpuStyle == .percentage && model.ramStyle == .percentage)
     #expect(!model.thermalIcon)
     #expect(model.intervals == PollIntervals(cpu: 2, ram: 5, processes: 2))
     #expect(model.processLimits == ProcessLimits(cpu: 5, ram: 5))
     model.language = .simplified
     model.compactMenuBar = true
+    model.meterAccents = true
     model.cpuStyle = .ring
     model.ramStyle = .horizontalBar
     model.thermalIcon = true
@@ -74,7 +76,9 @@ import Testing
     let ramLimit = try picker("ramProcessLimit")
     #expect(cpuLimit.indexOfSelectedItem == 0 && ramLimit.indexOfSelectedItem == 0)
     #expect(cpu.indexOfSelectedItem == 0 && ram.indexOfSelectedItem == 0 && thermal.indexOfSelectedItem == 0)
-    let compact = try #require(view.subviews.compactMap { $0 as? NSSwitch }.first)
+    let compact = try #require(view.subviews.first { $0.identifier?.rawValue == "compactMenuBar" } as? NSSwitch)
+    let accents = try #require(view.subviews.first { $0.identifier?.rawValue == "meterAccents" } as? NSSwitch)
+    #expect(!accents.isEnabled)
     #expect(compact.state == .off)
     compact.state = .on
     _ = compact.sendAction(compact.action, to: compact.target)
@@ -93,7 +97,12 @@ import Testing
     for (index, style) in UsageStyle.allCases.enumerated() {
         choose(cpu, index)
         #expect(model.cpuStyle == style && model.ramStyle == .percentage)
+        #expect(accents.isEnabled == (style != .percentage))
+        #expect(cpu.item(at: index)?.image != nil && ram.item(at: index)?.image != nil)
     }
+    accents.state = .on
+    _ = accents.sendAction(accents.action, to: accents.target)
+    #expect(model.meterAccents)
     choose(ram, 2)
     choose(thermal, 1)
     for (index, language) in AppLanguage.allCases.enumerated() {
@@ -103,10 +112,13 @@ import Testing
         #expect(model.compactMenuBar && compact.state == .on)
         #expect(compact.accessibilityLabel() == text.compactMenuBar)
         #expect(languagePicker.titleOfSelectedItem == text.name(of: language))
-        #expect(cpu.titleOfSelectedItem == text.usageStyle(.horizontalBar))
+        #expect(cpu.titleOfSelectedItem == text.usageStyle(.officeWorker))
         #expect(ram.titleOfSelectedItem == text.usageStyle(.verticalBar))
         #expect(thermal.titleOfSelectedItem == text.thermalIcon)
-        #expect(model.cpuStyle == .horizontalBar && model.ramStyle == .verticalBar)
+        #expect(model.cpuStyle == .officeWorker && model.ramStyle == .verticalBar)
+        #expect(accents.accessibilityLabel() == text.meterAccents && accents.state == .on)
+        #expect(cpu.itemTitles == UsageStyle.allCases.map(text.usageStyle))
+        #expect(ram.itemTitles == cpu.itemTitles)
         #expect(model.thermalIcon)
         #expect(cpuSeconds.titleOfSelectedItem == text.seconds(1))
         #expect(ramSeconds.titleOfSelectedItem == text.seconds(10))

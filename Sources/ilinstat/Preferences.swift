@@ -2,6 +2,7 @@ import Foundation
 
 enum UsageStyle: String, CaseIterable, Sendable {
     case percentage, ring, verticalBar, horizontalBar
+    case catEyes, overtime, ink, moonPhase, petriDish, appleBite, officeWorker
 }
 
 struct PollIntervals: Equatable {
@@ -38,6 +39,7 @@ struct Preferences: Equatable {
     var personality: ThermalPersonality = .standard
     var customThermal = ThermalLabels()
     var compactMenuBar = false
+    var meterAccents = false
     var intervals = PollIntervals()
     var processLimits = ProcessLimits()
 
@@ -53,6 +55,7 @@ struct Preferences: Equatable {
         personality = ThermalPersonality(rawValue: defaults.string(forKey: "personality") ?? "") ?? .standard
         customThermal = ThermalLabels((defaults.stringArray(forKey: "customThermal") ?? []).map(ThermalLabels.customWord))
         compactMenuBar = defaults.bool(forKey: "compactMenuBar")
+        meterAccents = defaults.bool(forKey: "meterAccents")
         func seconds(_ key: String, fallback: Int) -> Int {
             let value = defaults.integer(forKey: key)
             return PollIntervals.choices.contains(value) ? value : fallback
@@ -74,6 +77,7 @@ struct Preferences: Equatable {
         defaults.set(personality.rawValue, forKey: "personality")
         defaults.set(customThermal.values, forKey: "customThermal")
         defaults.set(compactMenuBar, forKey: "compactMenuBar")
+        defaults.set(meterAccents, forKey: "meterAccents")
         defaults.set(intervals.cpu, forKey: "cpuSeconds")
         defaults.set(intervals.ram, forKey: "ramSeconds")
         defaults.set(intervals.processes, forKey: "processSeconds")

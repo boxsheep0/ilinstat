@@ -21,11 +21,20 @@ Click the readings to open the [dashboard](../Assets/dashboard-en.jpg). Click th
 | To change | Choose |
 | --- | --- |
 | What your Mac says when it heats up | **Personality**. Pick a preset or enter up to 10 characters or emoji per state in **Custom**. Blank entries use the standard wording. |
-| What appears in the menu bar | Choose a percentage, ring or bar for CPU and RAM separately. **Compact menu bar** hides the labels. **Thermal state → Text** shows your words. **Icon** shows wind, heat waves or flames. |
+| CPU and RAM | Pick one of 11 styles for each. Keep the system’s monochrome look or turn on **Color accents**. **Compact menu bar** hides extra labels. |
+| Thermal state | **Text** shows your words. **Icon** shows wind, heat waves or flames. |
 | Language and type | Follow macOS or pick English, Traditional Chinese or Simplified Chinese. Choose separate [Latin and CJK fonts](../Assets/fonts.png) for the menu bar and dashboard. |
 | How often readings change | **Update intervals** lets you set CPU, RAM and rankings separately, from 1 to 60 seconds. Defaults are 2, 5 and 2 seconds respectively. |
 
 Right-click the readings or click **⋯** to toggle **Open at Login** or quit.
+
+### From nap to desk flip
+
+<img src="../Assets/meters-en.png" width="684" alt="Cat Eyes, Overtime, Ink, Moon Phase, Petri Dish, Apple Bite and Office Worker at six usage levels, in monochrome and color">
+
+Try **Office Worker** for CPU and **Overtime** for RAM. The worker naps through 20%, gets coffee at 21%, types at 41%, speeds up at 61%, blurs at 81% and flips the desk at 96%. Each lit window represents about 1/16 of RAM.
+
+**Ink** thickens the letters in your chosen font. **Cat Eyes** blink and break a sweat at critical heat. macOS **Reduce Motion** turns off blinks and brief reactions. Hover or use VoiceOver for the percentages and actual thermal state.
 
 ## Understand the readings
 

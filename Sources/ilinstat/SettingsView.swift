@@ -45,6 +45,8 @@ final class SettingsView: NSView, NSTextFieldDelegate {
     private let symbols = ThermalLabels.states.map { NSImageView(image: ThermalGlyph.image(for: $0)) }
     private let compactLabel = NSTextField(labelWithString: "")
     private let compact = NSSwitch()
+    private let accentLabel = NSTextField(labelWithString: "")
+    private let accents = NSSwitch()
     #if APP_STORE
     private let pickers = [SettingPicker("cpuSeconds"), SettingPicker("ramSeconds")]
     private let keys: [WritableKeyPath<PollIntervals, Int>] = [\.cpu, \.ram]
@@ -81,14 +83,23 @@ final class SettingsView: NSView, NSTextFieldDelegate {
         addPicker(ramStyle, y: 169)
         addPicker(thermalStyle, y: 207)
 
-        compactLabel.frame = NSRect(x: 26, y: 250, width: 230, height: 20)
-        compact.sizeToFit()
-        compact.setFrameOrigin(NSPoint(x: bounds.width - 28 - compact.frame.width, y: 260 - compact.frame.height / 2))
+        // Leave room for “Compact menu bar” and both regular-size switches.
+        for (label, control, x, end) in [(compactLabel, compact, CGFloat(26), CGFloat(202)),
+                                        (accentLabel, accents, CGFloat(218), bounds.width - 26)] {
+            control.sizeToFit()
+            let right = end - control.frame.width
+            control.setFrameOrigin(NSPoint(x: right, y: 260 - control.frame.height / 2))
+            label.font = .systemFont(ofSize: 12)
+            label.frame = NSRect(x: x, y: 251, width: right - x - 4, height: 19)
+            control.target = self
+            control.action = #selector(toggleDisplay(_:))
+            addSubview(label)
+            addSubview(control)
+        }
+        compact.identifier = .init("compactMenuBar")
+        accents.identifier = .init("meterAccents")
         compact.state = preferences.compactMenuBar ? .on : .off
-        compact.target = self
-        compact.action = #selector(toggleCompact)
-        addSubview(compactLabel)
-        addSubview(compact)
+        accents.state = preferences.meterAccents ? .on : .off
 
         addPersonality()
         addFonts()
@@ -271,6 +282,8 @@ final class SettingsView: NSView, NSTextFieldDelegate {
         populateFonts(text)
         compactLabel.stringValue = text.compactMenuBar
         compact.setAccessibilityLabel(text.compactMenuBar)
+        accentLabel.stringValue = text.meterAccents
+        accents.setAccessibilityLabel(text.meterAccents)
         done.title = text.done
         displaySection.stringValue = text.menuBar
         intervalSection.stringValue = text.intervals
@@ -279,6 +292,12 @@ final class SettingsView: NSView, NSTextFieldDelegate {
         let styles = UsageStyle.allCases.map(text.usageStyle)
         cpuStyle.populate("CPU", section: text.menuBar, choices: styles, selected: text.usageStyle(preferences.cpuStyle))
         ramStyle.populate("RAM", section: text.menuBar, choices: styles, selected: text.usageStyle(preferences.ramStyle))
+        for (picker, name) in [(cpuStyle, "CPU"), (ramStyle, "RAM")] {
+            for (item, style) in zip(picker.itemArray, UsageStyle.allCases) {
+                item.image = UsageMeter(style, label: name, font: ReadingFonts.menuBase).preview()
+            }
+        }
+        updateAccentAvailability()
         thermalStyle.populate(text.thermal, choices: [text.thermalText, text.thermalIcon],
                               selected: preferences.thermalIcon ? text.thermalIcon : text.thermalText)
         personality.populate(text.personality, choices: ThermalPersonality.allCases.map { $0.title(in: text) },
@@ -300,8 +319,14 @@ final class SettingsView: NSView, NSTextFieldDelegate {
         }
     }
 
-    @objc private func toggleCompact() {
-        preferences.compactMenuBar = compact.state == .on
+    private func updateAccentAvailability() {
+        accents.isEnabled = preferences.cpuStyle != .percentage || preferences.ramStyle != .percentage
+        accentLabel.textColor = accents.isEnabled ? .labelColor : .disabledControlTextColor
+    }
+
+    @objc private func toggleDisplay(_ control: NSSwitch) {
+        if control === compact { preferences.compactMenuBar = compact.state == .on }
+        else { preferences.meterAccents = accents.state == .on }
         onChange(preferences)
     }
 
@@ -319,8 +344,10 @@ final class SettingsView: NSView, NSTextFieldDelegate {
             previewFonts()
         } else if control === cpuStyle {
             preferences.cpuStyle = UsageStyle.allCases[index]
+            updateAccentAvailability()
         } else if control === ramStyle {
             preferences.ramStyle = UsageStyle.allCases[index]
+            updateAccentAvailability()
         } else if control === thermalStyle {
             preferences.thermalIcon = index == 1
         } else if control === personality {

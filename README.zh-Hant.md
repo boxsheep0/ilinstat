@@ -3,7 +3,7 @@
 <p align="center"><a href="README.md">English</a> · <strong>繁體中文</strong> · <a href="README.zh-Hans.md">简体中文</a></p>
 
 <p align="center">
-  在 Mac 選單列看 CPU、記憶體用量和熱況。<br>
+  在 Mac 選單列看 CPU、記憶體用量和熱況。用量一到 96%，<a href="Assets/meters-zh-Hant.png">打工仔就掀枱</a>。<br>
   點一下，就知道<a href="Assets/dashboard-zh-Hant.jpg">哪些程式最吃資源</a>。
 </p>
 

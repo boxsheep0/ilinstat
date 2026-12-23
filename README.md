@@ -3,7 +3,7 @@
 <p align="center"><strong>English</strong> · <a href="README.zh-Hant.md">繁體中文</a> · <a href="README.zh-Hans.md">简体中文</a></p>
 
 <p align="center">
-  CPU, memory and heat in your Mac’s menu bar.<br>
+  CPU, memory and heat in your Mac’s menu bar. At 96%, <a href="Assets/meters-en.png">the office worker flips the desk</a>.<br>
   One click shows <a href="Assets/dashboard-en.jpg">what’s hogging your CPU and RAM</a>.
 </p>
 

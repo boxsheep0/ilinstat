@@ -8,6 +8,9 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDelega
     private let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
     private var preferences = Preferences(defaults: .standard)
     private var graphics: MenuBarGraphics?
+    private var appearanceObserver: NSKeyValueObservation?
+    private var motion = MeterMotion()
+    private var finishReaction: Task<Void, Never>?
     private var fonts = ReadingFonts()
     private var thermalLabels = ThermalLabels()
     private lazy var language = preferences.language.resolved()
@@ -54,6 +57,12 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDelega
         item.button?.target = self
         item.button?.action = #selector(statusClicked)
         item.button?.sendAction(on: [.leftMouseDown, .rightMouseDown])
+        appearanceObserver = item.button?.observe(\.effectiveAppearance, options: [.new]) { [weak self] _, _ in
+            Task { @MainActor in
+                guard let self, self.graphics?.accents == true else { return }
+                self.drawMeters()
+            }
+        }
         localize()
         NotificationCenter.default.addObserver(self, selector: #selector(systemLocaleChanged),
             name: NSLocale.currentLocaleDidChangeNotification, object: nil)
@@ -96,6 +105,8 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDelega
 
     @objc private func pause() {
         closePanel()
+        finishReaction?.cancel()
+        finishReaction = nil
         timer?.cancel()
         timer = nil
         metrics.reset()
@@ -103,6 +114,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDelega
 
     @objc private func resume() {
         guard timer == nil else { return }
+        motion = MeterMotion()
         thermal = ProcessInfo.processInfo.thermalState
         previousCPU = nil
         let source = DispatchSource.makeTimerSource(queue: .main)
@@ -154,9 +166,20 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDelega
         if due.cpu && cpu == nil { schedule.retryFirstCPU() }
         let ram = newRAM ?? previousRAM
         let changed = cpu?.percent != previousCPU?.percent || ram?.percent != previousRAM?.percent
+        var reaction: MeterReaction = []
+        if preferences.cpuStyle == .catEyes || preferences.ramStyle == .catEyes ||
+            preferences.cpuStyle == .officeWorker || preferences.ramStyle == .officeWorker {
+            reaction = motion.sample(preferences: preferences, oldCPU: previousCPU?.percent, cpu: cpu?.percent,
+                                     oldRAM: previousRAM?.percent, ram: ram?.percent,
+                                     reduceMotion: NSWorkspace.shared.accessibilityDisplayShouldReduceMotion)
+        }
         previousCPU = cpu
         previousRAM = ram
-        if changed { render() }
+        if changed {
+            render(reaction)
+        } else if !reaction.isEmpty {
+            drawMeters(reaction)
+        }
 #if APP_STORE
         history.append(cpu: newCPU, ram: newRAM)
         dashboard?.update(history: history)
@@ -169,11 +192,27 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDelega
         MenuBarFormat(language: language, compact: preferences.compactMenuBar, labels: thermalLabels)
     }
 
-    private func render() {
+    private func drawMeters(_ reaction: MeterReaction = []) {
+        finishReaction?.cancel()
+        finishReaction = nil
+        guard let button = item.button, let graphics else { return }
+        let dark = graphics.accents && button.effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
+        button.image = graphics.image(cpu: previousCPU?.percent, ram: previousRAM?.percent,
+                                      thermal: thermal, reaction: reaction, dark: dark)
+        if !reaction.isEmpty {
+            finishReaction = Task { [weak self] in
+                do { try await Task.sleep(for: .milliseconds(145)) } catch { return }
+                self?.finishReaction = nil
+                self?.drawMeters()
+            }
+        }
+    }
+
+    private func render(_ reaction: MeterReaction = []) {
         guard let button = item.button else { return }
         let cpu = previousCPU?.percent
         let ram = previousRAM?.percent
-        button.image = graphics?.image(cpu: cpu, ram: ram, thermal: thermal)
+        drawMeters(reaction)
         if fonts.usesSystem, graphics != nil {
             button.title = menuBar.title(cpu: cpu, ram: ram, thermal: thermal, graphics: graphics)
         } else {
@@ -311,7 +350,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDelega
         if old.language != updated.language || old.fonts != updated.fonts || old.compactMenuBar != updated.compactMenuBar ||
             old.cpuStyle != updated.cpuStyle || old.ramStyle != updated.ramStyle ||
             old.thermalIcon != updated.thermalIcon || old.personality != updated.personality ||
-            old.customThermal != updated.customThermal {
+            old.customThermal != updated.customThermal || old.meterAccents != updated.meterAccents {
             localize()
             panel?.title = language.settings
         }
