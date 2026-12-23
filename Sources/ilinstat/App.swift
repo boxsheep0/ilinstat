@@ -98,12 +98,6 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDelega
         }
     }
 
-    // Figure spaces keep the labels still as the number of digits changes.
-    private func percent(_ value: Int?) -> String {
-        guard let value else { return "  –%" }
-        return (value < 10 ? "  " : value < 100 ? " " : "") + String(value) + "%"
-    }
-
     // Obtain the second CPU reading promptly, even for a one-minute interval.
     private func startIntervals() {
         guard let timer else { return }
@@ -130,9 +124,17 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDelega
         dashboard?.update(cpu: due.cpu ? cpu : nil, ram: due.ram ? ram : nil)
     }
 
+    private var menuBar: MenuBarFormat {
+        MenuBarFormat(language: language, compact: preferences.compactMenuBar)
+    }
+
     private func render() {
-        let usage = "CPU \(percent(previousCPU?.percent))  RAM \(percent(previousRAM?.percent))"
-        item.button?.title = "\(usage)  \(language.thermalTitle) \(language.thermalLabel(thermal))"
+        guard let button = item.button else { return }
+        let cpu = previousCPU?.percent
+        let ram = previousRAM?.percent
+        button.title = menuBar.title(cpu: cpu, ram: ram, thermal: thermal)
+        let labeled = MenuBarFormat(language: language, compact: false)
+        button.setAccessibilityLabel(labeled.title(cpu: cpu, ram: ram, thermal: thermal))
     }
 
     private func localize() {
@@ -142,13 +144,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDelega
         quit.title = language.quit
         let font = NSFont.monospacedDigitSystemFont(ofSize: 12, weight: .medium)
         item.button?.font = font
-        // Reserve enough space for the longest thermal state in the selected language.
-        let states: [ProcessInfo.ThermalState] = [.nominal, .fair, .serious, .critical]
-        let widths = states.map { state in
-            let text = "CPU 100%  RAM 100%  \(language.thermalTitle) \(language.thermalLabel(state))" as NSString
-            return text.size(withAttributes: [.font: font]).width
-        }
-        item.length = ceil(widths.max() ?? 0) + 20
+        item.length = menuBar.width(font: font)
         render()
     }
 
@@ -215,7 +211,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDelega
         let old = preferences
         preferences = updated
         preferences.save(to: .standard)
-        if old.language != updated.language {
+        if old.language != updated.language || old.compactMenuBar != updated.compactMenuBar {
             localize()
             panel?.title = language.settings
         }

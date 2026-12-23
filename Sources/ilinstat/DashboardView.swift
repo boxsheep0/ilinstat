@@ -250,11 +250,10 @@ private final class ProcessRow: NSView {
     func update(_ reading: ProcessReading, value text: String, showPID: Bool) {
         if appPath != reading.appPath {
             appPath = reading.appPath
-            if let appPath, reading.name != "ilinstat" {
+            if let appPath {
                 icon.image = NSWorkspace.shared.icon(forFile: appPath)
             } else {
-                let symbol = reading.name == "ilinstat" ? "waveform.path.ecg" : "gearshape"
-                icon.image = NSImage(systemSymbolName: symbol, accessibilityDescription: nil)
+                icon.image = NSImage(systemSymbolName: "gearshape", accessibilityDescription: nil)
             }
         }
         name.stringValue = reading.name

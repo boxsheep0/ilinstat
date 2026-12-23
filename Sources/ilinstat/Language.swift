@@ -43,8 +43,6 @@ enum AppLanguage: String, CaseIterable, Sendable {
         [text("App", "App", "应用"), text("Wired", "鎖定", "锁定"), text("Compressed", "壓縮", "压缩")]
     }
 
-    var thermalTitle: String { text("Thermal", "熱況", "热况") }
-
     func thermalLabel(_ state: ProcessInfo.ThermalState) -> String {
         switch state {
         case .nominal: text("Normal", "正常", "正常")
@@ -59,6 +57,7 @@ enum AppLanguage: String, CaseIterable, Sendable {
     var quit: String { text("Quit ilinstat", "結束 ilinstat", "退出 ilinstat") }
     var settings: String { text("Settings", "設定", "设置") }
     var language: String { text("Language", "語言", "语言") }
+    var compactMenuBar: String { text("Compact menu bar", "精簡選單列", "精简菜单栏") }
     var followSystem: String { text("System Default", "跟隨系統", "跟随系统") }
     var intervals: String { text("Update intervals", "更新間隔", "更新间隔") }
     var processes: String { text("Top processes", "程序排行", "进程排行") }

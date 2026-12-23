@@ -32,6 +32,14 @@ target="$app/Contents/MacOS/ilinstat"
 install -m 755 "$bin" "$target"
 strip -x "$target"
 install -m 644 Info.plist "$app/Contents/Info.plist"
+icons="$stage/ilinstat.iconset"
+mkdir -p "$icons" "$app/Contents/Resources"
+for size in 16 32 128 256 512; do
+    sips -z "$size" "$size" Assets/ilinstat.png --out "$icons/icon_${size}x${size}.png" >/dev/null
+    double=$((size * 2))
+    sips -z "$double" "$double" Assets/ilinstat.png --out "$icons/icon_${size}x${size}@2x.png" >/dev/null
+done
+iconutil -c icns "$icons" -o "$app/Contents/Resources/ilinstat.icns"
 codesign --force --sign - "$app"
 codesign --verify --strict "$app"
 
@@ -81,7 +89,7 @@ case "$mode" in
         done
         [[ -s "$stage/status" ]] || { echo "No status item report" >&2; exit 1; }
         cat "$stage/status"
-        grep -Eq 'CPU[^%]*[0-9]%.*RAM[^%]*[0-9]%.*fits=true' "$stage/status"
+        grep -Eq '[0-9]+%[^%]*[0-9]+%[^|]+[|] fits=true' "$stage/status"
         ps -ww -p "$(pgrep -x ilinstat)" -o comm= | grep -Fx "$target"
         if [[ "$mode" == --install-login ]]; then
             grep -q 'login=true' "$stage/status" || { echo "Check Login Items in System Settings" >&2; exit 1; }

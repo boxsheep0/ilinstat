@@ -10,12 +10,14 @@ struct PollIntervals: Equatable {
 
 struct Preferences: Equatable {
     var language: AppLanguage = .system
+    var compactMenuBar = false
     var intervals = PollIntervals()
 
     init() {}
 
     init(defaults: UserDefaults) {
         language = AppLanguage(rawValue: defaults.string(forKey: "language") ?? "") ?? .system
+        compactMenuBar = defaults.bool(forKey: "compactMenuBar")
         func seconds(_ key: String, fallback: Int) -> Int {
             let value = defaults.integer(forKey: key)
             return PollIntervals.choices.contains(value) ? value : fallback
@@ -27,6 +29,7 @@ struct Preferences: Equatable {
 
     func save(to defaults: UserDefaults) {
         defaults.set(language.rawValue, forKey: "language")
+        defaults.set(compactMenuBar, forKey: "compactMenuBar")
         defaults.set(intervals.cpu, forKey: "cpuSeconds")
         defaults.set(intervals.ram, forKey: "ramSeconds")
         defaults.set(intervals.processes, forKey: "processSeconds")

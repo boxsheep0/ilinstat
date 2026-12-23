@@ -1,10 +1,10 @@
-# ilinstat
+# <img src="Assets/ilinstat.png" width="48" height="48" align="absmiddle" alt=""> ilinstat
 
 [English](README.md) · **繁體中文** · [简体中文](README.zh-Hans.md)
 
 在 macOS 選單列查看 CPU、RAM 用量和熱況。點一下就能同時查看 CPU 和記憶體用量排名前五的程序。
 
-`CPU 12%  RAM 68%  熱況 正常`
+`CPU 12%  RAM 68%  微熱`
 
 ilinstat 在本機運作，不連網，也不保存歷史記錄。介面支援英文、繁體中文和簡體中文。
 
@@ -33,6 +33,7 @@ cd ilinstat
 點選面板右下角的齒輪，或右鍵點選讀數並選擇「設定」。變更即時生效，重新啟動後仍會保留。
 
 - **語言**預設跟隨 macOS，也可手動選擇 English、繁體中文或简体中文。
+- **精簡選單列**會隱藏 CPU 和 RAM 標籤，順序不變，例如 `12% 68% 微熱`。
 - **更新間隔**可分別設定 CPU、RAM 和程序排行，預設依次為 2、5 和 2 秒。可選 1、2、3、5、10、15、30 或 60 秒。
 
 | 讀數 | 計算方式 |

@@ -1,10 +1,10 @@
-# ilinstat
+# <img src="Assets/ilinstat.png" width="48" height="48" align="absmiddle" alt=""> ilinstat
 
 **English** · [繁體中文](README.zh-Hant.md) · [简体中文](README.zh-Hans.md)
 
 See CPU usage, memory usage and thermal state in the macOS menu bar. Click once to see which five processes use the most CPU and which five use the most memory.
 
-`CPU 12%  RAM 68%  Thermal Normal`
+`CPU 12%  RAM 68%  Warm`
 
 ilinstat runs locally, makes no network requests and keeps no history. The interface supports English, Traditional Chinese and Simplified Chinese.
 
@@ -33,6 +33,7 @@ Click the readings to toggle the dashboard. Hover over a process to see its full
 Click the gear in the dashboard or right-click the readings and choose **Settings**. Changes apply immediately and persist across launches.
 
 - **Language** follows macOS by default. You can select English, 繁體中文 or 简体中文.
+- **Compact menu bar** hides the CPU and RAM labels. The order stays the same, e.g. `12% 68% Warm`.
 - **Update intervals** are independent for CPU, RAM and top processes. Choose 1, 2, 3, 5, 10, 15, 30 or 60 seconds. The defaults are 2, 5 and 2 seconds respectively.
 
 | Reading | What it measures |
