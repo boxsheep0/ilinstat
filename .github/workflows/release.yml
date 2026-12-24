@@ -20,7 +20,7 @@ concurrency:
 
 jobs:
   release:
-    if: github.ref == 'refs/heads/main'
+    if: github.ref == 'refs/heads/main' && github.repository == 'boxsheep0/ilinstat'
     runs-on: ${{ inputs.use_arm64 && 'macos-26' || 'macos-26-intel' }}
     timeout-minutes: 20
     steps:
@@ -51,6 +51,15 @@ jobs:
               exit 0
             fi
           done
+          # Sparkle compares CFBundleVersion, independently of the marketing version.
+          build=$(plutil -extract CFBundleVersion raw Info.plist)
+          if [[ -n "$latest" ]]; then
+            prior_build=$(git show "$latest:Info.plist" | plutil -extract CFBundleVersion raw -)
+            [[ "$build" =~ ^[1-9][0-9]*$ && "$build" -gt "$prior_build" ]] || {
+              echo "::error::Increase CFBundleVersion beyond $prior_build so Sparkle can offer this release."
+              exit 1
+            }
+          fi
           echo "number=$version" >> "$GITHUB_OUTPUT"
 
       - name: Run tests and verify the universal app
@@ -58,6 +67,19 @@ jobs:
         run: |
           swift test --disable-xctest
           ./script/build_and_run.sh --package
+          ./Tests/Release/appcast.sh
+
+      - name: Sign and verify the update archive and appcast
+        if: steps.version.outputs.number != ''
+        env:
+          ILINSTAT_SPARKLE_PRIVATE_KEY: ${{ secrets.ILINSTAT_SPARKLE_PRIVATE_KEY }}
+        run: |
+          set +x
+          set -euo pipefail
+          key="$ILINSTAT_SPARKLE_PRIVATE_KEY"
+          unset ILINSTAT_SPARKLE_PRIVATE_KEY
+          [[ -n "$key" ]] || { echo "::error::Missing ILINSTAT_SPARKLE_PRIVATE_KEY secret"; exit 1; }
+          printf '%s\n' "$key" | swift script/appcast.swift sign
 
       - name: Publish the tested commit
         if: steps.version.outputs.number != ''
@@ -69,7 +91,11 @@ jobs:
           cd dist
           zip="ilinstat-$VERSION-macOS-universal.zip"
           shasum -a 256 -c "$zip.sha256"
-          gh release create "v$VERSION" "$zip" "$zip.sha256" \
+          gh release create "v$VERSION" "$zip" "$zip.sha256" appcast.xml --latest \
             --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
             --title "ilinstat $VERSION" --generate-notes \
             --notes "For macOS 13 or later on Apple silicon and Intel. The app is ad hoc signed and has not been notarized by Apple. Gatekeeper may block it. [Build from source](https://github.com/$GITHUB_REPOSITORY/blob/v$VERSION/docs/GUIDE.md#build-from-source)."
+
+      - name: Verify the public update feed and downloads
+        if: steps.version.outputs.number != ''
+        run: swift script/appcast.swift verify-public dist

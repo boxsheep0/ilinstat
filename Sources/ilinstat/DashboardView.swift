@@ -34,6 +34,9 @@ final class DashboardView: NSView {
     private let thermalIcon = NSImageView()
     private let thermalText = ThermalText("", font: .systemFont(ofSize: 17, weight: .semibold))
     private let options: NSMenu
+    #if !APP_STORE
+    private weak var optionsButton: NSButton?
+    #endif
     private let onSettings: () -> Void
     private let processInterval: Int
     private var thermal: ProcessInfo.ThermalState
@@ -98,6 +101,9 @@ final class DashboardView: NSView {
             button.frame = NSRect(x: x, y: 13, width: 36, height: 36)
             button.toolTip = label
             button.setAccessibilityLabel(label)
+            #if !APP_STORE
+            if action == #selector(showOptions(_:)) { optionsButton = button }
+            #endif
             addSubview(button)
         }
         // Size the header once for all four labels. A long custom word can borrow
@@ -125,6 +131,18 @@ final class DashboardView: NSView {
     }
 
     required init?(coder: NSCoder) { nil }
+
+    #if !APP_STORE
+    func showUpdateReminder(_ status: UpdateStatus) {
+        let available = status.offeredVersion != nil
+        let label = available ? language.options + ", " + language.updateDescription(status) : language.options
+        optionsButton?.image = NSImage(systemSymbolName: available ? "arrow.down.circle.fill" : "ellipsis",
+                                       accessibilityDescription: label)
+        optionsButton?.contentTintColor = available ? .controlAccentColor : nil
+        optionsButton?.toolTip = label
+        optionsButton?.setAccessibilityLabel(label)
+    }
+    #endif
 
     func update(thermal: ProcessInfo.ThermalState) {
         self.thermal = thermal

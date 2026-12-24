@@ -11,7 +11,7 @@
 
 <p align="center">
   <strong><a href="https://github.com/boxsheep0/ilinstat/releases/latest">Download for Mac</a></strong> · <a href="https://stat.ilin.app/?lang=en">Try the demo</a> · <a href="docs/GUIDE.md">Installation &amp; help</a><br>
-  macOS 13+ · Apple silicon &amp; Intel · Works offline
+  macOS 13+ · Apple silicon &amp; Intel · Offline monitoring · <a href="docs/GUIDE.md#updates">In-app updates</a>
 </p>
 
 ## 🐾 “Meoow” means your Mac is warm

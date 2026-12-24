@@ -11,7 +11,7 @@
 
 <p align="center">
   <strong><a href="https://github.com/boxsheep0/ilinstat/releases/latest">下載 Mac 版</a></strong> · <a href="https://stat.ilin.app/?lang=zh-Hant">線上試玩</a> · <a href="docs/GUIDE.zh-Hant.md">安裝與使用說明</a><br>
-  macOS 13 或以上 · Apple 晶片及 Intel · 離線運作
+  macOS 13 或以上 · Apple 晶片及 Intel · 離線監測 · <a href="docs/GUIDE.zh-Hant.md#更新">App 內更新</a>
 </p>
 
 ## 🐾 原來「喵」是微熱

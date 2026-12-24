@@ -30,6 +30,10 @@ final class SettingsView: NSView, NSTextFieldDelegate {
     private let displaySection = NSTextField(labelWithString: "")
     private let intervalSection = NSTextField(labelWithString: "")
     private let done = NSButton(title: "", target: nil, action: nil)
+    #if !APP_STORE
+    private let updates = NSButton(title: "", target: nil, action: nil)
+    var onUpdates: (() -> Void)?
+    #endif
     private let language = SettingPicker("language")
     private let cpuStyle = SettingPicker("cpuStyle")
     private let ramStyle = SettingPicker("ramStyle")
@@ -70,6 +74,14 @@ final class SettingsView: NSView, NSTextFieldDelegate {
         heading.font = .systemFont(ofSize: 17, weight: .semibold)
         heading.frame = NSRect(x: 22, y: 19, width: 205, height: 24)
         addSubview(heading)
+        #if !APP_STORE
+        heading.frame.size.width = 140
+        updates.usePanelStyle()
+        updates.frame = NSRect(x: bounds.width - 219, y: 13, width: 112, height: 36)
+        updates.target = self
+        updates.action = #selector(showUpdates)
+        addSubview(updates)
+        #endif
         done.usePanelStyle()
         done.frame = NSRect(x: bounds.width - 99, y: 13, width: 84, height: 36)
         done.keyEquivalent = "\r"
@@ -279,6 +291,9 @@ final class SettingsView: NSView, NSTextFieldDelegate {
     func localize() {
         let text = preferences.language.resolved()
         heading.stringValue = text.settings
+        #if !APP_STORE
+        updates.title = text.updates + "…"
+        #endif
         populateFonts(text)
         compactLabel.stringValue = text.compactMenuBar
         compact.setAccessibilityLabel(text.compactMenuBar)
@@ -365,6 +380,10 @@ final class SettingsView: NSView, NSTextFieldDelegate {
         #endif
         onChange(preferences)
     }
+
+    #if !APP_STORE
+    @objc private func showUpdates() { onUpdates?() }
+    #endif
 
     @objc private func dismiss() { window?.close() }
 }

@@ -8,10 +8,6 @@ case "$mode" in
     *) echo "Usage: $0 [--install|--install-login|--verify|--build|--package|--debug|--logs|--telemetry]" >&2; exit 2 ;;
 esac
 
-stage="$(mktemp -d)"
-trap 'rm -rf "$stage"' EXIT
-app="$stage/ilinstat.app"
-destination="$PWD/dist/ilinstat.app"
 id=$(plutil -extract CFBundleIdentifier raw Info.plist)
 options=(-c release -Xswiftc -Osize)
 # With Xcode 27, Clang can mistake the macOS 13 deployment target for the SDK
@@ -27,14 +23,14 @@ fi
 swift build "${options[@]}"
 bin="$(swift build "${options[@]}" --show-bin-path)/ilinstat"
 
-if [[ "$mode" == --install* ]]; then
-    destination="$HOME/Applications/ilinstat.app"
-fi
-if [[ "$mode" != --package && -e "$destination" ]]; then
-    existing=$(plutil -extract CFBundleIdentifier raw "$destination/Contents/Info.plist" 2>/dev/null || true)
-    [[ "$existing" == "$id" ]] || { echo "Another app exists at $destination" >&2; exit 1; }
-fi
-mkdir -p "$app/Contents/MacOS"
+parent="$PWD/dist"
+if [[ "$mode" == --install* ]]; then parent="$HOME/Applications"; fi
+destination="$parent/ilinstat.app"
+mkdir -p "$parent"
+stage="$(mktemp -d "$parent/.ilinstat.XXXXXXXX")"
+trap 'rm -rf "$stage"' EXIT
+app="$stage/ilinstat.app"
+mkdir -p "$app/Contents/MacOS" "$app/Contents/Frameworks"
 target="$app/Contents/MacOS/ilinstat"
 install -m 755 "$bin" "$target"
 strip -x "$target"
@@ -50,8 +46,12 @@ iconutil -c icns "$icons" -o "$app/Contents/Resources/ilinstat.icns"
 for dish in 0 1 2 3; do
     install -m 644 "Assets/Cafe/dish-$dish.png" "$app/Contents/Resources/"
 done
+# Embed the intact SwiftPM artifact, including its signed helpers and symlinks.
+sparkle=.build/artifacts/sparkle/Sparkle
+ditto "$sparkle/Sparkle.xcframework/macos-arm64_x86_64/Sparkle.framework" "$app/Contents/Frameworks/Sparkle.framework"
+install -m 644 "$sparkle/LICENSE" "$app/Contents/Resources/Sparkle-LICENSE.txt"
 codesign --force --sign - "$app"
-codesign --verify --strict "$app"
+codesign --verify --deep --strict --all-architectures "$app"
 
 if [[ "$mode" == --package ]]; then
     version=$(plutil -extract CFBundleShortVersionString raw "$app/Contents/Info.plist")
@@ -60,17 +60,21 @@ if [[ "$mode" == --package ]]; then
     ditto -c -k --keepParent --norsrc "$app" "$stage/$zip"
     ditto -x -k "$stage/$zip" "$stage/check"
     unpacked="$stage/check/ilinstat.app"
-    codesign --verify --strict --all-architectures "$unpacked"
+    codesign --verify --deep --strict --all-architectures "$unpacked"
     for arch in arm64 x86_64; do
         lipo "$unpacked/Contents/MacOS/ilinstat" -verify_arch "$arch"
+        lipo "$unpacked/Contents/Frameworks/Sparkle.framework/Sparkle" -verify_arch "$arch"
     done
-    mkdir -p dist
     mv "$stage/$zip" dist/
     (cd dist && shasum -a 256 "$zip" > "$zip.sha256")
     echo "$PWD/dist/$zip"
     exit 0
 fi
 
+if [[ -e "$destination" || -L "$destination" ]]; then
+    existing=$(plutil -extract CFBundleIdentifier raw "$destination/Contents/Info.plist" 2>/dev/null || true)
+    [[ ! -L "$destination" && "$existing" == "$id" ]] || { echo "Another app exists at $destination" >&2; exit 1; }
+fi
 if [[ "$mode" != --build ]]; then
     # Stop only our own builds, never a process selected solely by name.
     while read -r pid; do
@@ -81,9 +85,20 @@ if [[ "$mode" != --build ]]; then
     done < <(pgrep -x ilinstat || true)
 fi
 
-mkdir -p "$(dirname "$destination")"
-ditto "$app" "$destination"
-codesign --verify --strict "$destination"
+# Swap complete bundles on the same volume. Merging leaves stale signed files.
+if [[ -e "$destination" ]]; then
+    swift -e '
+        import Darwin
+        let paths = CommandLine.arguments
+        if renamex_np(paths[1], paths[2], UInt32(RENAME_SWAP)) != 0 {
+            perror("Cannot replace ilinstat.app")
+            exit(1)
+        }
+    ' "$app" "$destination"
+else
+    mv "$app" "$destination"
+fi
+codesign --verify --deep --strict --all-architectures "$destination"
 target="$destination/Contents/MacOS/ilinstat"
 echo "$destination"
 case "$mode" in

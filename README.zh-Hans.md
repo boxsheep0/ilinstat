@@ -11,7 +11,7 @@
 
 <p align="center">
   <strong><a href="https://github.com/boxsheep0/ilinstat/releases/latest">下载 Mac 版</a></strong> · <a href="https://stat.ilin.app/?lang=zh-Hans">在线试玩</a> · <a href="docs/GUIDE.zh-Hans.md">安装与使用说明</a><br>
-  macOS 13 或更高版本 · Apple 芯片和 Intel · 离线运行
+  macOS 13 或更高版本 · Apple 芯片和 Intel · 离线监测 · <a href="docs/GUIDE.zh-Hans.md#更新">应用内更新</a>
 </p>
 
 ## 🐾 原来“喵”是微热

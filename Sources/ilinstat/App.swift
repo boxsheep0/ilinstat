@@ -18,6 +18,10 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDelega
     private let settings = NSMenuItem(title: "", action: #selector(showSettings), keyEquivalent: ",")
     private let quit = NSMenuItem(title: "", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
     private let options = NSMenu()
+#if !APP_STORE
+    private let updates = UpdateCenter()
+    private let updateItem = NSMenuItem(title: "", action: #selector(showUpdates), keyEquivalent: "")
+#endif
 #if APP_STORE
     private var history = StoreHistory()
     private let coffee = NSMenuItem(title: "", action: #selector(showCoffee), keyEquivalent: "")
@@ -50,6 +54,12 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDelega
         settings.target = self
         login.target = self
         options.addItem(settings)
+#if !APP_STORE
+        updateItem.target = self
+        options.addItem(updateItem)
+        updates.onChange = { [weak self] in self?.refreshUpdates() }
+        updates.start()
+#endif
         options.addItem(login)
 #if APP_STORE
         options.addItem(coffee)
@@ -239,6 +249,9 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDelega
         language = preferences.language.resolved()
         login.title = language.login
         settings.title = language.settings + "…"
+#if !APP_STORE
+        refreshUpdates()
+#endif
         quit.title = language.quit
 #if APP_STORE
         coffee.title = language.coffee + "…"
@@ -323,6 +336,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDelega
         view.update(history: history)
 #else
         view.update(cpu: previousCPU, ram: previousRAM)
+        (view.body as? DashboardView)?.showUpdateReminder(updates.record.status)
 #endif
         present(view)
 #if !APP_STORE
@@ -347,12 +361,36 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDelega
     }
 #endif
 
+#if !APP_STORE
+    private func refreshUpdates() {
+        let status = updates.record.status
+        updateItem.title = (status.offeredVersion == nil ? language.updates : language.updateDescription(status)) + "…"
+        (panel?.body as? DashboardView)?.showUpdateReminder(status)
+        if let view = panel?.body as? UpdatesView {
+            view.refresh(language)
+            panel?.title = language.updates
+        }
+    }
+
+    @objc private func showUpdates() {
+        guard timer != nil, let placement else { return }
+        closePanel()
+        let view = UpdatesView(center: updates, language: language)
+        let updatePanel = MenuBarPanel(anchor: placement.anchor, screen: placement.screen, body: view)
+        updatePanel.title = language.updates
+        present(updatePanel)
+    }
+#endif
+
     @objc private func showSettings() {
         guard timer != nil, let placement else { return }
         closePanel()
         let view = SettingsView(preferences: preferences) { [weak self] updated in
             self?.apply(updated)
         }
+#if !APP_STORE
+        view.onUpdates = { [weak self] in self?.showUpdates() }
+#endif
         let settingsPanel = MenuBarPanel(anchor: placement.anchor, screen: placement.screen, body: view)
         settingsPanel.title = language.settings
         present(settingsPanel)

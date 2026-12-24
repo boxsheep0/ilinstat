@@ -4,7 +4,14 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 dir=.build/store
 mkdir -p "$dir"
-cp Info.plist "$dir/Info.plist"
+# App Store builds use only Apple's update mechanism.
+python3 - "$dir/Info.plist" <<'PY'
+import plistlib, sys
+with open("Info.plist", "rb") as source:
+    info = plistlib.load(source)
+with open(sys.argv[1], "wb") as target:
+    plistlib.dump({k: v for k, v in info.items() if not k.startswith("SU")}, target, sort_keys=False)
+PY
 plutil -replace CFBundleIdentifier -string '$(PRODUCT_BUNDLE_IDENTIFIER)' "$dir/Info.plist"
 plutil -insert LSApplicationCategoryType -string public.app-category.utilities "$dir/Info.plist"
 # StoreKit uses the OS implementation. The app ships no encryption of its own.

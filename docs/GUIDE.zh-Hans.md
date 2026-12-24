@@ -2,7 +2,7 @@
 
 [← ilinstat](../README.zh-Hans.md) · [English](GUIDE.md) · [繁體中文](GUIDE.zh-Hant.md) · **简体中文**
 
-[安装](#安装) · [设置](#自定义菜单栏) · [读数](#看懂读数) · [游乐场](#游乐场) · [从源代码编译](#从源代码编译) · [开发](#开发)
+[安装](#安装) · [更新](#更新) · [设置](#自定义菜单栏) · [读数](#看懂读数) · [游乐场](#游乐场) · [从源代码编译](#从源代码编译) · [开发](#开发)
 
 ## 安装
 
@@ -13,6 +13,17 @@
 3. 将 `ilinstat.app` 移到自己的“应用程序”文件夹（`~/Applications`）并打开。读数会出现在菜单栏。
 
 下载版采用 ad hoc 签名，未经 Apple 公证。如果 macOS 阻止应用打开，请参阅 [Apple 的安全打开指南](https://support.apple.com/zh-cn/102445)。你也可以[在自己的 Mac 上编译](#从源代码编译)。
+
+## 更新
+
+**还在用 1.10.0 或更早的版本？** 请按[安装步骤](#安装)手动替换一次。GitHub 版从 1.11.0 起支持应用内更新。Mac App Store 版由 Apple 处理更新。
+
+右键点击读数，或在“设置”中选择“更新…”，随时可以点击“立即检查更新…”。有新版时，面板上的 **⋯** 会变成下载图标。
+
+- “每天检查更新”默认开启。关闭后只会手动检查。
+- “自动下载并在退出时安装”默认关闭。开启后，下载好的新版会在退出 ilinstat 时安装。
+
+Sparkle 会连接 GitHub，验证更新列表和下载文件的签名。监测读数留在 Mac 上。[隐私详情](PRIVACY.md#简体中文)
 
 ## 自定义菜单栏
 
@@ -44,7 +55,7 @@
 - **RAM** 估算应用、锁定和压缩内存的用量，排除文件缓存。进程按内存占用量排名，数值相加会与整机总量有差异。
 - **发热状态** 由 macOS 报告，代表整台 Mac 的状态。将鼠标悬停在菜单栏或主面板的发热状态上，即可查看实际状态，VoiceOver 也会读出来。这里显示四个级别，没有具体温度。
 
-ilinstat 离线运行，不保存进程历史。只有面板打开时才会对进程采样。macOS 会隐藏部分进程，但整机总量仍包括它们。显示器休眠时暂停采样。
+监测可离线使用。ilinstat 只在面板打开时对进程采样，不保存进程历史。macOS 会隐藏部分进程，但整机总量仍包括它们。显示器休眠时暂停采样。
 
 ## 游乐场
 
@@ -64,7 +75,7 @@ cd ilinstat
 ./script/build_and_run.sh --install
 ```
 
-脚本会编译、签名并启动 `~/Applications/ilinstat.app`。如需同时启用“登录时打开”，请改用 `--install-login`。
+首次编译会通过 Swift Package Manager 下载 Sparkle。脚本会编译、签名并启动 `~/Applications/ilinstat.app`。如需同时启用“登录时打开”，请改用 `--install-login`。如需保留自行修改的版本，可以关闭每天检查更新，避免被正式版替换。
 
 ## 开发
 
@@ -79,4 +90,4 @@ swift test --disable-xctest
 - `--verify` 退出正在运行的版本，启动本地构建并检查菜单栏布局。
 - `--package` 创建并验证通用版 ZIP，在 `dist/` 中生成 SHA-256 校验文件。
 
-发布时，在 [Info.plist](../Info.plist) 中提高 `CFBundleShortVersionString`（主版本号.次版本号.修订号）和 `CFBundleVersion`。版本更新合入 `main` 后，[GitHub Actions](../.github/workflows/release.yml) 会运行测试、验证两种架构并发布。如果无法分配 Intel 主机，可在 `main` 上重新运行 **Release**，并勾选 Apple silicon 选项。
+发布时，在 [Info.plist](../Info.plist) 中同时提高 `CFBundleShortVersionString`（主版本号.次版本号.修订号）和 `CFBundleVersion`。版本更新合入 `main` 后，[GitHub Actions](../.github/workflows/release.yml) 会运行测试、构建并验证通用版应用、用 Sparkle 发布密钥签署 ZIP 和 `appcast.xml`，再发布并验证下载。本地编译无需私钥。

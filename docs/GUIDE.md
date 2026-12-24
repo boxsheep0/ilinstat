@@ -2,7 +2,7 @@
 
 [← ilinstat](../README.md) · **English** · [繁體中文](GUIDE.zh-Hant.md) · [简体中文](GUIDE.zh-Hans.md)
 
-[Install](#install) · [Settings](#make-it-yours) · [Readings](#understand-the-readings) · [Playground](#playground) · [Build from source](#build-from-source) · [Development](#development)
+[Install](#install) · [Updates](#updates) · [Settings](#make-it-yours) · [Readings](#understand-the-readings) · [Playground](#playground) · [Build from source](#build-from-source) · [Development](#development)
 
 ## Install
 
@@ -13,6 +13,17 @@ One download works on Apple silicon and Intel Macs running macOS 13 or later. Li
 3. Move `ilinstat.app` to your Applications folder (`~/Applications`) and open it. Look for the readings in the menu bar.
 
 The download is ad hoc signed and hasn’t been notarized by Apple. If macOS blocks it, read [Apple’s guidance on opening apps safely](https://support.apple.com/en-us/102445). You can also [build it on your Mac](#build-from-source).
+
+## Updates
+
+**Still on 1.10.0 or earlier?** Follow the [installation steps](#install) once to replace your copy. Starting with 1.11.0, the GitHub edition can update itself. Apple handles updates for the Mac App Store edition.
+
+Right-click the readings or go to **Settings → Updates…**. Choose **Check for Updates…** at any time. A download icon replaces **⋯** when an update is available.
+
+- **Check daily** is on by default. Turn it off for manual checks only.
+- **Auto-download and install on quit** is off by default. Turn it on to install the next update when you quit ilinstat.
+
+Sparkle checks GitHub for releases and verifies the signatures on the update list and download. Your Mac’s readings stay local. [Privacy details](PRIVACY.md)
 
 ## Make it yours
 
@@ -44,7 +55,7 @@ Each ring shows total usage in the middle. In **Settings**, choose 5–10 proces
 - **RAM** estimates app, wired and compressed memory, excluding the file cache. Individual processes are ranked by memory footprint, so the figures won’t add up to the total.
 - **Thermal state** comes from macOS and describes the whole Mac. Hover over the menu bar or dashboard’s thermal label for the actual state. VoiceOver reads it too. macOS reports four levels here, without a temperature in degrees.
 
-ilinstat works offline and keeps no process history. It checks processes only while the panel is open. macOS hides some processes, but they still count toward system totals. Sampling pauses when the display sleeps.
+Monitoring works offline. ilinstat checks processes only while the panel is open and keeps no process history. macOS hides some processes, but they still count toward system totals. Sampling pauses when the display sleeps.
 
 ## Playground
 
@@ -64,7 +75,7 @@ cd ilinstat
 ./script/build_and_run.sh --install
 ```
 
-The script builds, signs and launches `~/Applications/ilinstat.app`. Use `--install-login` to also enable Open at Login.
+The first build downloads Sparkle via Swift Package Manager. The script builds, signs and launches `~/Applications/ilinstat.app`. Use `--install-login` to also enable Open at Login. If you maintain a custom build, turn off daily checks to avoid replacing it with an official release.
 
 ## Development
 
@@ -79,4 +90,4 @@ swift test --disable-xctest
 - `--verify` stops the running copy, launches the local build and checks the menu bar layout.
 - `--package` builds and verifies the universal ZIP and writes a SHA-256 checksum in `dist/`.
 
-To publish, increase `CFBundleShortVersionString` (major.minor.patch) and `CFBundleVersion` in [Info.plist](../Info.plist). When the version increase reaches `main`, [GitHub Actions](../.github/workflows/release.yml) runs the tests, verifies both architectures and publishes the release. If an Intel runner is unavailable, retry the **Release** workflow on `main` with the Apple silicon option selected.
+To publish, increase both `CFBundleShortVersionString` (major.minor.patch) and `CFBundleVersion` in [Info.plist](../Info.plist). On `main`, [GitHub Actions](../.github/workflows/release.yml) runs the tests, builds and verifies the universal app, signs the ZIP and `appcast.xml` with the Sparkle release key, then publishes and verifies the release. Building locally needs no private key.

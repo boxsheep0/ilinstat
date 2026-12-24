@@ -2,7 +2,7 @@
 
 [← ilinstat](../README.zh-Hant.md) · [English](GUIDE.md) · **繁體中文** · [简体中文](GUIDE.zh-Hans.md)
 
-[安裝](#安裝) · [設定](#自訂選單列) · [讀數](#看懂讀數) · [遊樂場](#遊樂場) · [從原始碼編譯](#從原始碼編譯) · [開發](#開發)
+[安裝](#安裝) · [更新](#更新) · [設定](#自訂選單列) · [讀數](#看懂讀數) · [遊樂場](#遊樂場) · [從原始碼編譯](#從原始碼編譯) · [開發](#開發)
 
 ## 安裝
 
@@ -13,6 +13,17 @@
 3. 將 `ilinstat.app` 移到自己的「應用程式」資料夾（`~/Applications`）並開啟。讀數會出現在選單列。
 
 下載版採用 ad hoc 簽署，未經 Apple 公證。如 macOS 阻止 App 開啟，請參閱 [Apple 的安全開啟指引](https://support.apple.com/zh-hk/102445)。你也可以[在自己的 Mac 上編譯](#從原始碼編譯)。
+
+## 更新
+
+**還在用 1.10.0 或更早版本？** 請按[安裝步驟](#安裝)手動替換一次。GitHub 版從 1.11.0 起支援 App 內更新。Mac App Store 版由 Apple 處理更新。
+
+右鍵點選讀數，或到「設定」選「更新…」，隨時可按「立即檢查更新…」。有新版時，面板的 **⋯** 會變成下載圖示。
+
+- 「每天檢查更新」預設開啟。關掉後只會手動檢查。
+- 「自動下載並在結束時安裝」預設關閉。開啟後，下載好的新版會在結束 ilinstat 時安裝。
+
+Sparkle 會連到 GitHub，驗證更新清單和下載檔案的簽章。監測讀數留在 Mac 上。[私隱詳情](PRIVACY.md#繁體中文)
 
 ## 自訂選單列
 
@@ -44,7 +55,7 @@
 - **RAM** 估算 App、鎖定和壓縮記憶體用量，扣除檔案快取。程序按記憶體佔用量排名，數值加起來會與整機總量有別。
 - **熱況** 由 macOS 回報，代表整部 Mac 的狀態。將游標停在選單列或主面板的熱況上，即可查看實際熱況，VoiceOver 也會讀出來。這裡顯示四個級別，沒有攝氏度數。
 
-ilinstat 離線運作，不保存程序歷史。只有面板開啟時才會取樣程序。macOS 會隱藏部分程序，但整機總量仍包括它們。螢幕休眠時暫停取樣。
+監測可離線使用。ilinstat 只在面板開啟時取樣程序，不保存程序歷史。macOS 會隱藏部分程序，但整機總量仍包括它們。螢幕休眠時暫停取樣。
 
 ## 遊樂場
 
@@ -64,7 +75,7 @@ cd ilinstat
 ./script/build_and_run.sh --install
 ```
 
-腳本會編譯、簽署並啟動 `~/Applications/ilinstat.app`。如要同時啟用「登入時開啟」，請改用 `--install-login`。
+首次編譯會透過 Swift Package Manager 下載 Sparkle。腳本會編譯、簽署並啟動 `~/Applications/ilinstat.app`。如要同時啟用「登入時開啟」，請改用 `--install-login`。如需保留自行修改的版本，可關閉每天檢查更新，避免被正式版取代。
 
 ## 開發
 
@@ -79,4 +90,4 @@ swift test --disable-xctest
 - `--verify` 會結束執行中的版本，啟動本機建置並檢查選單列排版。
 - `--package` 會建立及驗證通用版 ZIP，並在 `dist/` 產生 SHA-256 校驗檔。
 
-發佈時，在 [Info.plist](../Info.plist) 提高 `CFBundleShortVersionString`（主版號.次版號.修訂號）和 `CFBundleVersion`。升版變更進入 `main` 後，[GitHub Actions](../.github/workflows/release.yml) 會執行測試、驗證兩種架構並發佈。如未能分配 Intel 主機，可在 `main` 重跑 **Release**，並勾選 Apple silicon 選項。
+發佈時，在 [Info.plist](../Info.plist) 同時提高 `CFBundleShortVersionString`（主版號.次版號.修訂號）和 `CFBundleVersion`。升版變更進入 `main` 後，[GitHub Actions](../.github/workflows/release.yml) 會執行測試、建立及驗證通用版 App、以 Sparkle 發佈金鑰簽署 ZIP 和 `appcast.xml`，再發佈及驗證下載。本機編譯無需私鑰。
