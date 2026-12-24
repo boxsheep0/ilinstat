@@ -37,3 +37,5 @@
 <img src="Assets/playground-zh-Hans.jpg" width="870" alt="苹记冰室的奶茶单、跑马地 CPU 杯和内存八音盒">
 
 [自定义菜单栏](docs/GUIDE.zh-Hans.md#自定义菜单栏) · [从源代码编译](docs/GUIDE.zh-Hans.md#从源代码编译) · [开发](docs/GUIDE.zh-Hans.md#开发)
+
+[代码采用 MIT 许可](LICENSE) · [品牌与美术保留所有权利](docs/LICENSING.md#简体中文)

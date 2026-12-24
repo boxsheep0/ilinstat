@@ -37,3 +37,5 @@
 <img src="Assets/playground-zh-Hant.jpg" width="870" alt="蘋記冰室的奶茶單、跑碼地 CPU 盃和記憶體八音盒">
 
 [自訂選單列](docs/GUIDE.zh-Hant.md#自訂選單列) · [從原始碼編譯](docs/GUIDE.zh-Hant.md#從原始碼編譯) · [開發](docs/GUIDE.zh-Hant.md#開發)
+
+[程式碼採用 MIT 授權](LICENSE) · [品牌與美術保留所有權利](docs/LICENSING.md#繁體中文)

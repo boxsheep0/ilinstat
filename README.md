@@ -37,3 +37,5 @@ Click the controller icon on the dashboard to see what’s cooking at **蘋記�
 <img src="Assets/playground-en.jpg" width="870" alt="A milk tea receipt from 蘋記冰室, the Happy Valley CPU Cup and the Memory Music Box">
 
 [Customize the menu bar](docs/GUIDE.md#make-it-yours) · [Build from source](docs/GUIDE.md#build-from-source) · [Development](docs/GUIDE.md#development)
+
+[Code under MIT](LICENSE) · [Brand and artwork rights reserved](docs/LICENSING.md#english)
