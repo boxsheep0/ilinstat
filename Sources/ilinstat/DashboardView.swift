@@ -44,9 +44,18 @@ final class DashboardView: NSView {
     private var history = StoreHistory()
     #else
     private var latest: ProcessRanking?
+    private var paused = false
     private var sampling = false
     #endif
     private var playground: PlaygroundView?
+    var configurePlayground: ((PlaygroundView) -> Void)?
+    private(set) var historyView: NSView?
+    var makeHistoryView: ((Bool, @escaping () -> Void) -> NSView)? {
+        didSet {
+            cpu.historyButton.isHidden = makeHistoryView == nil
+            ram.historyButton.isHidden = makeHistoryView == nil
+        }
+    }
     override var isFlipped: Bool { true }
 
     init(options: NSMenu, language: AppLanguage, thermal: ProcessInfo.ThermalState,
@@ -79,6 +88,19 @@ final class DashboardView: NSView {
         ram.setFrameOrigin(NSPoint(x: PanelStyle.inset, y: cpu.frame.maxY + 10))
         addSubview(cpu)
         addSubview(ram)
+        for section in [cpu, ram] {
+            section.historyButton.target = self
+            section.historyButton.action = #selector(openHistory(_:))
+        }
+        // Keep the header clear for the user's thermal phrase. These controls
+        // sit together in the space above the CPU breakdown.
+        let pin = dashboardButton("pinPanel", x: cpu.bounds.width - 42, action: #selector(togglePin(_:)))
+        style(pin, symbol: "pin", label: language.text("Pin dashboard", "釘選面板", "固定面板"), active: false)
+        #if !APP_STORE
+        let pause = dashboardButton("pauseRankings", x: cpu.bounds.width - 78, action: #selector(togglePause(_:)))
+        style(pause, symbol: "pause.fill", label: language.text("Pause rankings", "暫停排行", "暂停排行"), active: false)
+        #endif
+        update(pressure: .unknown)
         let activity = NSButton(title: language.activityMonitor, target: self, action: #selector(openActivityMonitor))
         activity.image = NSImage(systemSymbolName: "arrow.up.right", accessibilityDescription: nil)?
             .withSymbolConfiguration(.init(pointSize: 10, weight: .medium))
@@ -132,7 +154,63 @@ final class DashboardView: NSView {
 
     required init?(coder: NSCoder) { nil }
 
+    private func dashboardButton(_ id: String, x: CGFloat, action: Selector) -> NSButton {
+        let button = NSButton(title: "", target: self, action: action)
+        button.identifier = .init(id)
+        button.usePanelStyle(circular: true)
+        button.controlSize = .regular
+        button.imagePosition = .imageOnly
+        button.symbolConfiguration = .init(pointSize: 12, weight: .medium)
+        button.frame = NSRect(x: x, y: 8, width: 28, height: 28)
+        cpu.addSubview(button)
+        return button
+    }
+
+    private func style(_ button: NSButton, symbol: String, label: String, active: Bool) {
+        button.image = NSImage(systemSymbolName: symbol, accessibilityDescription: label)
+        button.contentTintColor = active ? .controlAccentColor : nil
+        button.toolTip = label
+        button.setAccessibilityLabel(label)
+    }
+
+    @objc private func togglePin(_ button: NSButton) {
+        guard let panel = window as? MenuBarPanel else { return }
+        panel.pinned.toggle()
+        let label = panel.pinned ? language.text("Unpin dashboard", "取消釘選", "取消固定")
+                                 : language.text("Pin dashboard", "釘選面板", "固定面板")
+        style(button, symbol: panel.pinned ? "pin.fill" : "pin", label: label, active: panel.pinned)
+    }
+
+    @objc private func openHistory(_ button: NSButton) {
+        guard historyView == nil, playground == nil, let makeHistoryView else { return }
+        let view = makeHistoryView(button === cpu.historyButton) { [weak self] in
+            self?.closeHistory()
+        }
+        historyView = view
+        subviews.forEach { $0.isHidden = true }
+        showPage(height: view.frame.height)
+        addSubview(view)
+    }
+
+    private func closeHistory() {
+        historyView?.removeFromSuperview()
+        historyView = nil
+        showDashboard()
+    }
+
+    func update(pressure: MemoryPressure) {
+        ram.show(pressure: pressure, language: language)
+    }
+
     #if !APP_STORE
+    @objc private func togglePause(_ button: NSButton) {
+        paused.toggle()
+        let label = paused ? language.text("Resume rankings", "繼續排行", "继续排行")
+                           : language.text("Pause rankings", "暫停排行", "暂停排行")
+        style(button, symbol: paused ? "play.fill" : "pause.fill", label: label, active: paused)
+        if !paused, let latest { showRankings(latest) }
+    }
+
     func showUpdateReminder(_ status: UpdateStatus) {
         let available = status.offeredVersion != nil
         let label = available ? language.options + ", " + language.updateDescription(status) : language.options
@@ -200,17 +278,17 @@ final class DashboardView: NSView {
             playground.update(processes: processes)
             return
         }
-        showRankings(processes)
+        if !paused, historyView == nil { showRankings(processes) }
     }
 
     private func showRankings(_ processes: ProcessRanking) {
-        if let rows = processes.cpu { cpu.show(rows, format: DashboardFormat.cpu) }
-        ram.show(processes.ram, format: DashboardFormat.memory)
+        if let rows = processes.groupedCPU ?? processes.cpu { cpu.show(rows, format: DashboardFormat.cpu) }
+        ram.show(processes.groupedRAM ?? processes.ram, format: DashboardFormat.memory)
     }
     #endif
 
     @objc private func openPlayground() {
-        guard playground == nil else { return }
+        guard playground == nil, historyView == nil else { return }
         subviews.forEach { $0.isHidden = true }
         showPage(height: 546)
         #if APP_STORE
@@ -225,6 +303,7 @@ final class DashboardView: NSView {
         }
         #endif
         playground = view
+        configurePlayground?(view)
         addSubview(view)
     }
 
@@ -233,10 +312,14 @@ final class DashboardView: NSView {
         playground.stop()
         playground.removeFromSuperview()
         self.playground = nil
+        showDashboard()
+    }
+
+    private func showDashboard() {
         showPage(height: rankingsHeight)
         subviews.forEach { $0.isHidden = false }
         #if !APP_STORE
-        if let latest { showRankings(latest) }
+        if !paused, let latest { showRankings(latest) }
         #endif
     }
 
@@ -260,7 +343,7 @@ final class DashboardView: NSView {
             NSSound.beep()
             return
         }
-        window?.close()
+        if (window as? MenuBarPanel)?.pinned != true { window?.close() }
         NSWorkspace.shared.openApplication(at: url, configuration: .init())
     }
 }
@@ -306,6 +389,9 @@ private final class UsageSection: NSView {
     private let percent = ReadingLabel("–", font: .monospacedDigitSystemFont(ofSize: 16, weight: .semibold))
     private let detail = ReadingLabel("", font: .monospacedDigitSystemFont(ofSize: 12, weight: .regular))
     private let ring = BreakdownRing()
+    let historyButton = NSButton(title: "", target: nil, action: nil)
+    private var pressureDot: NSImageView?
+    private var pressureLabel: ReadingLabel?
     private let fonts: ReadingFonts
     private let values: [ReadingLabel]
     #if APP_STORE
@@ -314,6 +400,11 @@ private final class UsageSection: NSView {
     private let rows: [ProcessRow]
     private let status: ReadingLabel
     private let noProcesses: String
+    private let language: AppLanguage
+    private var current: [ProcessReading] = []
+    private var formatValue: (Double) -> String = DashboardFormat.cpu
+    private var expandedPath: String?
+    private var children: ChildProcesses?
     #endif
 
     init(title: String, limit: Int, labels: [String], colors: [NSColor], language: AppLanguage, fonts: ReadingFonts) {
@@ -328,6 +419,7 @@ private final class UsageSection: NSView {
         rows = (0..<limit).map { _ in ProcessRow() }
         status = ReadingLabel(language.sampling, font: .systemFont(ofSize: 13), color: .secondaryLabelColor)
         noProcesses = language.noProcesses
+        self.language = language
         let rowHeight: CGFloat = 27
         let listTop: CGFloat = 88
         let listHeight = CGFloat(limit) * rowHeight
@@ -345,14 +437,34 @@ private final class UsageSection: NSView {
         percent.frame = NSRect(x: 18, y: 36, width: 58, height: 22)
         percent.alignment = .center
         addSubview(percent)
+        let history = language.text("15-minute \(title) history", "\(title) 最近 15 分鐘走勢", "\(title) 最近 15 分钟走势")
+        historyButton.frame = ring.frame
+        historyButton.identifier = .init("\(title)HistoryButton")
+        historyButton.isBordered = false
+        historyButton.isHidden = true
+        historyButton.toolTip = history
+        historyButton.setAccessibilityLabel(history)
+        addSubview(historyButton)
 
         let heading = ReadingLabel(title, font: .systemFont(ofSize: 17, weight: .semibold))
-        heading.frame = NSRect(x: 94, y: 12, width: 62, height: 22)
+        heading.frame = NSRect(x: 94, y: 12, width: title == "RAM" ? 44 : 62, height: 22)
         heading.show(title, fonts: fonts, fit: true)
         addSubview(heading)
         detail.alignment = .right
-        detail.frame = NSRect(x: 158, y: 15, width: bounds.width - 172, height: 19)
+        detail.frame = NSRect(x: 260, y: 15, width: bounds.width - 274, height: 19)
         addSubview(detail)
+        if title == "RAM" {
+            let dot = NSImageView(image: NSImage(systemSymbolName: "circle.fill", accessibilityDescription: nil)!)
+            dot.frame = NSRect(x: 140, y: 20, width: 8, height: 8)
+            dot.setAccessibilityElement(false)
+            let field = ReadingLabel("", font: .systemFont(ofSize: 11, weight: .medium))
+            field.identifier = .init("memoryPressure")
+            field.frame = NSRect(x: 151, y: 15, width: 108, height: 19)
+            pressureDot = dot
+            pressureLabel = field
+            addSubview(dot)
+            addSubview(field)
+        }
         // Three fixed columns keep the keys still as samples change.
         let starts: [CGFloat] = [94, 180, 262, bounds.width - 8]
         for i in labels.indices {
@@ -380,6 +492,11 @@ private final class UsageSection: NSView {
         for (index, row) in rows.enumerated() {
             row.frame = NSRect(x: 15, y: listTop + CGFloat(index) * rowHeight,
                                width: bounds.width - 30, height: rowHeight)
+            row.onExpand = { [weak self] path in
+                guard let self else { return }
+                expandedPath = expandedPath == path ? nil : path
+                displayRows()
+            }
             addSubview(row)
         }
         status.frame = NSRect(x: 0, y: listTop + (listHeight / 2).rounded(.down) - 12, width: bounds.width, height: 22)
@@ -392,6 +509,17 @@ private final class UsageSection: NSView {
 
     required init?(coder: NSCoder) { nil }
 
+    func show(pressure: MemoryPressure, language: AppLanguage) {
+        let state = pressure.label(language)
+        let pressureTitle = language.text("Memory pressure", "記憶體壓力", "内存压力")
+        let hint = language.text("Waiting for a macOS pressure signal", "等待 macOS 記憶體壓力訊號", "等待 macOS 内存压力信号")
+        pressureDot?.contentTintColor = pressure.color
+        pressureLabel?.show(language.text("Pressure \(state.lowercased())", "壓力\(state)", "压力\(state)"),
+                            fonts: fonts, fit: true)
+        pressureLabel?.setAccessibilityLabel("\(pressureTitle), \(state)")
+        pressureLabel?.toolTip = pressure == .unknown ? hint : "\(pressureTitle), \(state)"
+    }
+
     func update(percent value: Int, parts: [UInt64], total: UInt64, values text: [String], detail capacity: String = "") {
         percent.show("\(value)%", fonts: fonts, fit: true)
         detail.show(capacity, fonts: fonts, fit: true)
@@ -400,21 +528,81 @@ private final class UsageSection: NSView {
     }
 
     #if !APP_STORE
-    func show(_ readings: [ProcessReading], format: (Double) -> String) {
-        status.isHidden = !readings.isEmpty
-        if readings.isEmpty { status.show(noProcesses, fonts: fonts) }
+    func show(_ readings: [ProcessReading], format: @escaping (Double) -> String) {
+        current = readings
+        formatValue = format
+        displayRows()
+    }
+
+    private func displayRows() {
+        let expanded = current.first { $0.appPath == expandedPath && !$0.children.isEmpty }
+        let visible = expanded.map { [$0] } ?? current
+        if expanded == nil { expandedPath = nil }
+        status.isHidden = !visible.isEmpty
+        if visible.isEmpty { status.show(noProcesses, fonts: fonts) }
         for (index, row) in rows.enumerated() {
-            row.isHidden = index >= readings.count
+            row.isHidden = index >= visible.count
             guard !row.isHidden else { continue }
-            let reading = readings[index]
-            let duplicate = readings.contains { $0.pid != reading.pid && $0.name == reading.name }
-            row.update(reading, value: format(reading.value), showPID: duplicate, fonts: fonts)
+            let reading = visible[index]
+            let duplicate = visible.contains { $0.pid != reading.pid && $0.name == reading.name }
+            row.update(reading, value: formatValue(reading.value), showPID: duplicate,
+                       fonts: fonts, language: language, expanded: expanded != nil)
         }
+        guard let expanded, let first = rows.first, let last = rows.last else {
+            children?.removeFromSuperview()
+            children = nil
+            return
+        }
+        // Keep the parent visible and scroll only its children. CPU and RAM
+        // drill down independently, even when a large app has dozens of helpers.
+        if children == nil {
+            let scroll = ChildProcesses(frame: NSRect(x: first.frame.minX, y: first.frame.maxY,
+                                                       width: first.frame.width,
+                                                       height: last.frame.maxY - first.frame.maxY))
+            addSubview(scroll)
+            children = scroll
+        }
+        children?.show(expanded.children, format: formatValue, fonts: fonts, language: language)
     }
     #endif
 }
 
 #if !APP_STORE
+private final class ChildProcesses: NSScrollView {
+    private final class List: NSView { override var isFlipped: Bool { true } }
+    private let list = List()
+    private var rows: [ProcessRow] = []
+
+    override init(frame: NSRect) {
+        super.init(frame: frame)
+        identifier = .init("childProcesses")
+        drawsBackground = false
+        hasVerticalScroller = true
+        scrollerStyle = .overlay
+        autohidesScrollers = true
+        documentView = list
+    }
+
+    required init?(coder: NSCoder) { nil }
+
+    func show(_ children: [ProcessReading], format: (Double) -> String, fonts: ReadingFonts, language: AppLanguage) {
+        let height: CGFloat = 27
+        let newSize = NSSize(width: bounds.width, height: height * CGFloat(children.count))
+        if list.frame.size != newSize { list.setFrameSize(newSize) }
+        while rows.count > children.count { rows.removeLast().removeFromSuperview() }
+        while rows.count < children.count {
+            let row = ProcessRow()
+            row.frame = NSRect(x: 0, y: height * CGFloat(rows.count), width: bounds.width, height: height)
+            row.isHidden = false
+            list.addSubview(row)
+            rows.append(row)
+        }
+        for (row, reading) in zip(rows, children) {
+            row.update(reading, value: format(reading.value), showPID: true, fonts: fonts, language: language, child: true)
+        }
+    }
+}
+
 private final class ProcessRow: NSView {
     private let icon = NSImageView()
     private let name = ReadingLabel("", font: .systemFont(ofSize: 13))
@@ -422,6 +610,9 @@ private final class ProcessRow: NSView {
                                      color: .secondaryLabelColor)
     private let value = ReadingLabel("", font: .monospacedDigitSystemFont(ofSize: 13, weight: .medium))
     private var appPath: String?
+    private let disclosure = NSImageView()
+    private let toggle = NSButton(title: "", target: nil, action: nil)
+    var onExpand: ((String?) -> Void)?
 
     init() {
         super.init(frame: .zero)
@@ -430,18 +621,31 @@ private final class ProcessRow: NSView {
         icon.imageScaling = .scaleProportionallyUpOrDown
         icon.contentTintColor = .secondaryLabelColor
         icon.image = NSImage(systemSymbolName: "gearshape", accessibilityDescription: nil)
+        icon.setAccessibilityElement(false)
         name.frame.size.height = 17
         pid.frame.size.height = 16
         value.frame.size.height = 18
         value.alignment = .right
         name.lineBreakMode = .byTruncatingMiddle
-        for view in [icon, name, pid, value] { addSubview(view) }
+        disclosure.contentTintColor = .secondaryLabelColor
+        disclosure.setAccessibilityElement(false)
+        toggle.identifier = .init("toggleGroup")
+        toggle.isBordered = false
+        toggle.target = self
+        toggle.action = #selector(expand)
+        for view in [icon, name, pid, value, disclosure, toggle] { addSubview(view) }
     }
 
     required init?(coder: NSCoder) { nil }
 
-    func update(_ reading: ProcessReading, value text: String, showPID: Bool, fonts: ReadingFonts) {
-        if appPath != reading.appPath {
+    @objc private func expand() {
+        onExpand?(appPath)
+    }
+
+    func update(_ reading: ProcessReading, value text: String, showPID: Bool, fonts: ReadingFonts,
+                language: AppLanguage, expanded: Bool = false, child: Bool = false) {
+        icon.isHidden = child
+        if !child, appPath != reading.appPath {
             appPath = reading.appPath
             if let appPath {
                 icon.image = NSWorkspace.shared.icon(forFile: appPath)
@@ -450,16 +654,35 @@ private final class ProcessRow: NSView {
             }
         }
         name.show(reading.name, fonts: fonts)
-        pid.show(showPID ? String(reading.pid) : "", fonts: fonts)
         value.show(text, fonts: fonts)
-        toolTip = "\(reading.name) · PID \(reading.pid)"
+        let count = reading.children.count
+        let grouped = count > 1
+        disclosure.isHidden = !grouped
+        toggle.isHidden = !grouped
+        for field in [name, pid, value] { field.setAccessibilityElement(!grouped) }
+        if grouped {
+            let children = language.text("\(count) processes", "\(count) 個程序", "\(count) 个进程")
+            let action = expanded ? language.text("Collapse", "收起") : language.text("Expand", "展開", "展开")
+            pid.show("×\(count)", fonts: fonts)
+            disclosure.image = NSImage(systemSymbolName: expanded ? "chevron.down" : "chevron.right",
+                                       accessibilityDescription: nil)
+            toggle.frame = bounds
+            toggle.setAccessibilityLabel("\(action) \(reading.name), \(children), \(text)")
+            toggle.setAccessibilityExpanded(expanded)
+            toggle.toolTip = "\(reading.appPath ?? reading.name) · \(children)"
+            toolTip = toggle.toolTip
+        } else {
+            pid.show(showPID ? String(reading.pid) : "", fonts: fonts)
+            toolTip = "\(reading.name) · PID \(reading.pid)"
+        }
         let valueWidth = max(58, value.intrinsicContentSize.width + 5)
         value.frame = NSRect(x: bounds.width + 2 - valueWidth, y: 5, width: valueWidth, height: 18)
-        let pidWidth = showPID ? pid.intrinsicContentSize.width + 5 : 0
-        let available = value.frame.minX - 38 - pidWidth
-        let nameWidth = showPID ? min(name.intrinsicContentSize.width + 6, available) : available
+        let pidWidth = showPID || grouped ? pid.intrinsicContentSize.width + 5 : 0
+        let available = value.frame.minX - 38 - pidWidth - (grouped ? 15 : 0)
+        let nameWidth = showPID || grouped ? min(name.intrinsicContentSize.width + 6, available) : available
         name.frame = NSRect(x: 28, y: 5, width: nameWidth, height: 17)
         pid.frame = NSRect(x: name.frame.maxX + 3, y: 5, width: pidWidth, height: 16)
+        disclosure.frame = NSRect(x: pid.frame.maxX + 2, y: 8, width: 10, height: 10)
     }
 }
 #endif

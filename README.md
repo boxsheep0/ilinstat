@@ -4,7 +4,7 @@
 
 <p align="center">
   CPU, memory and heat in your Mac’s menu bar. At 96%, <a href="Assets/meters-en.png">the office worker flips the desk</a>.<br>
-  One click shows <a href="Assets/dashboard-en.jpg">what’s hogging your CPU and RAM</a>.
+  One click shows <a href="Assets/dashboard-en.jpg">what’s hogging your CPU and RAM</a>. Click either ring to rewind 15 minutes.
 </p>
 
 <p align="center"><img src="Assets/menu-bar.png" width="360" alt="Menu bar readings in light and dark mode, with numbers, rings, bars and a little Meow"></p>
@@ -32,7 +32,7 @@ Choose **Custom** for your own words or emoji. Hover or use VoiceOver to check t
 
 ## Play with your stats
 
-Click the controller icon on the dashboard to see what’s cooking at **蘋記冰室**, pick a winner in the CPU race, or hear your top 5–10 memory users play a music box, complete with bass and harmony.
+Click the controller for **蘋記冰室**, a CPU race or a music box played by your top RAM users. How many desks did your Mac flip? **Today** has the receipt.
 
 <img src="Assets/playground-en.jpg" width="870" alt="A milk tea receipt from 蘋記冰室, the Happy Valley CPU Cup and the Memory Music Box">
 

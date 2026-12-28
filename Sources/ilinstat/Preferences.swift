@@ -40,6 +40,14 @@ struct Preferences: Equatable {
     var customThermal = ThermalLabels()
     var compactMenuBar = false
     var meterAccents = false
+    var showCPU = true
+    var showRAM = true
+    var showThermal = true
+    var onlyWhenNeeded = false
+    var groupByApp = true
+    #if !APP_STORE
+    var recordProcessHistory = false
+    #endif
     var intervals = PollIntervals()
     var processLimits = ProcessLimits()
 
@@ -56,6 +64,15 @@ struct Preferences: Equatable {
         customThermal = ThermalLabels((defaults.stringArray(forKey: "customThermal") ?? []).map(ThermalLabels.customWord))
         compactMenuBar = defaults.bool(forKey: "compactMenuBar")
         meterAccents = defaults.bool(forKey: "meterAccents")
+        showCPU = defaults.object(forKey: "showCPU") as? Bool ?? true
+        showRAM = defaults.object(forKey: "showRAM") as? Bool ?? true
+        showThermal = defaults.object(forKey: "showThermal") as? Bool ?? true
+        if !showCPU && !showRAM && !showThermal { showCPU = true }
+        onlyWhenNeeded = (showCPU || showRAM) && defaults.bool(forKey: "onlyWhenNeeded")
+        #if !APP_STORE
+        groupByApp = defaults.object(forKey: "groupByApp") as? Bool ?? true
+        recordProcessHistory = defaults.bool(forKey: "recordProcessHistory")
+        #endif
         func seconds(_ key: String, fallback: Int) -> Int {
             let value = defaults.integer(forKey: key)
             return PollIntervals.choices.contains(value) ? value : fallback
@@ -78,6 +95,14 @@ struct Preferences: Equatable {
         defaults.set(customThermal.values, forKey: "customThermal")
         defaults.set(compactMenuBar, forKey: "compactMenuBar")
         defaults.set(meterAccents, forKey: "meterAccents")
+        defaults.set(showCPU, forKey: "showCPU")
+        defaults.set(showRAM, forKey: "showRAM")
+        defaults.set(showThermal, forKey: "showThermal")
+        defaults.set(onlyWhenNeeded, forKey: "onlyWhenNeeded")
+        #if !APP_STORE
+        defaults.set(groupByApp, forKey: "groupByApp")
+        defaults.set(recordProcessHistory, forKey: "recordProcessHistory")
+        #endif
         defaults.set(intervals.cpu, forKey: "cpuSeconds")
         defaults.set(intervals.ram, forKey: "ramSeconds")
         defaults.set(intervals.processes, forKey: "processSeconds")

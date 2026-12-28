@@ -4,7 +4,7 @@
 
 <p align="center">
   在 Mac 菜单栏查看 CPU、内存使用率和发热状态。使用率一到 96%，<a href="Assets/meters-zh-Hans.png">打工仔就掀桌</a>。<br>
-  点一下，就知道<a href="Assets/dashboard-zh-Hans.jpg">哪些程序最占资源</a>。
+  点一下，就知道<a href="Assets/dashboard-zh-Hans.jpg">哪些程序最占资源</a>。点击圆环，回看最近 15 分钟。
 </p>
 
 <p align="center"><img src="Assets/menu-bar.png" width="360" alt="浅色和深色菜单栏，用数字、圆环、条形图和猫语显示读数"></p>
@@ -32,7 +32,7 @@
 
 ## 读数也能玩
 
-点击主面板的手柄图标，去苹记冰室喝杯奶茶，在跑马地 CPU 杯里挑一匹马，或听内存占用前 5 至 10 名合奏一首带低音和和弦的八音盒小曲。
+点击手柄，去苹记冰室喝杯奶茶，在跑马地 CPU 杯里挑一匹马，或听内存大户合奏八音盒。今天掀了几次桌？“今日战绩”有小票为证。
 
 <img src="Assets/playground-zh-Hans.jpg" width="870" alt="苹记冰室的奶茶单、跑马地 CPU 杯和内存八音盒">
 

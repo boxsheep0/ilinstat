@@ -4,7 +4,7 @@
 
 <p align="center">
   在 Mac 選單列看 CPU、記憶體用量和熱況。用量一到 96%，<a href="Assets/meters-zh-Hant.png">打工仔就掀枱</a>。<br>
-  點一下，就知道<a href="Assets/dashboard-zh-Hant.jpg">哪些程式最吃資源</a>。
+  點一下，就知道<a href="Assets/dashboard-zh-Hant.jpg">哪些程式最吃資源</a>。點圓環，回看最近 15 分鐘。
 </p>
 
 <p align="center"><img src="Assets/menu-bar.png" width="360" alt="淺色和深色選單列，以數字、圓環、長條和貓語顯示讀數"></p>
@@ -32,7 +32,7 @@
 
 ## 讀數也能玩
 
-按主面板的手掣圖示，到蘋記冰室歎杯奶茶，在跑碼地 CPU 盃揀匹馬，或聽 RAM 前 5 至 10 名合奏一首有低音和和弦的八音盒小曲。
+按手掣，到蘋記冰室歎杯奶茶，在跑碼地 CPU 盃揀匹馬，或聽 RAM 大戶合奏八音盒。今日掀咗幾多次枱？「今日戰績」有單有據。
 
 <img src="Assets/playground-zh-Hant.jpg" width="870" alt="蘋記冰室的奶茶單、跑碼地 CPU 盃和記憶體八音盒">
 

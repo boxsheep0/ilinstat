@@ -140,7 +140,7 @@ import Testing
         let labels = view.subviews.compactMap { ($0 as? NSTextField)?.stringValue }
         #expect(labels.contains(text.settings) && labels.contains(text.processes))
         #expect(labels.contains(text.compactMenuBar))
-        #expect(labels.contains(text.menuBar) && labels.contains(text.thermal))
+        #expect(labels.contains(text.text("Preview", "模擬負載", "模拟负载")) && labels.contains(text.thermal))
     }
     choose(thermal, 0)
     #expect(!model.thermalIcon)

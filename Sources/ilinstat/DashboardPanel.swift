@@ -1,23 +1,17 @@
 import AppKit
 
-#if !APP_STORE
-/// Serialize process walks off the main thread. Each panel gets a fresh baseline.
-private actor ProcessReader {
-    private var sampler: ProcessSampler
-
-    init(limits: ProcessLimits) {
-        sampler = ProcessSampler(limits: limits)
-    }
-
-    func sample() -> ProcessRanking? {
-        guard !Task.isCancelled else { return nil }
-        return sampler.sample()
-    }
-}
-#endif
-
 class MenuBarPanel: NSPanel {
     let body: NSView
+    var pinned = false {
+        didSet {
+            // These two modes are mutually exclusive. Change them atomically.
+            var behavior = collectionBehavior
+            behavior.subtract([.moveToActiveSpace, .canJoinAllSpaces])
+            behavior.insert(pinned ? .canJoinAllSpaces : .moveToActiveSpace)
+            collectionBehavior = behavior
+        }
+    }
+    var sharingReceipt = false
     private let initialFrame: NSRect
 
     override var canBecomeKey: Bool { true }
@@ -107,28 +101,42 @@ class MenuBarPanel: NSPanel {
 
     override func resignKey() {
         super.resignKey()
-        if isVisible { close() }
+        if isVisible && !pinned && !sharingReceipt { close() }
     }
 }
 
 final class DashboardPanel: MenuBarPanel {
     #if !APP_STORE
     private let reader: ProcessReader
+    var onProcessSample: ((ProcessRanking) -> Void)?
     private var sampling: Task<Void, Never>?
     #endif
     private let dashboard: DashboardView
+    var makeHistoryView: ((Bool, @escaping () -> Void) -> NSView)? {
+        get { dashboard.makeHistoryView }
+        set { dashboard.makeHistoryView = newValue }
+    }
+    var historyView: NSView? { dashboard.historyView }
+    var configurePlayground: ((PlaygroundView) -> Void)? {
+        get { dashboard.configurePlayground }
+        set { dashboard.configurePlayground = newValue }
+    }
 
     init(anchor: NSRect, screen: NSScreen, options: NSMenu, language: AppLanguage,
          thermal: ProcessInfo.ThermalState, labels: ThermalLabels, processInterval: Int,
          processLimits: ProcessLimits = ProcessLimits(), fonts: ReadingFonts = ReadingFonts(),
-         onSettings: @escaping () -> Void) {
+         groupByApp: Bool = true, onSettings: @escaping () -> Void) {
         #if !APP_STORE
-        reader = ProcessReader(limits: processLimits)
+        reader = ProcessReader(limits: processLimits, groupByApp: groupByApp)
         #endif
         dashboard = DashboardView(options: options, language: language, thermal: thermal, labels: labels,
                                   processInterval: processInterval, processLimits: processLimits,
                                   fonts: fonts, onSettings: onSettings)
         super.init(anchor: anchor, screen: screen, body: dashboard)
+    }
+
+    func update(pressure: MemoryPressure) {
+        dashboard.update(pressure: pressure)
     }
 
     func update(thermal: ProcessInfo.ThermalState) {
@@ -149,6 +157,7 @@ final class DashboardPanel: MenuBarPanel {
         dashboard.sampleWillBegin()
         sampling = Task(priority: .utility) { [weak self, reader] in
             guard let result = await reader.sample(), let self, !Task.isCancelled else { return }
+            onProcessSample?(result)
             dashboard.update(processes: result)
             sampling = nil
         }

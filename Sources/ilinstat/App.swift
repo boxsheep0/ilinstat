@@ -7,6 +7,12 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDelega
     private let metrics = Metrics()
     private let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
     private var preferences = Preferences(defaults: .standard)
+    private var offerPreset = false
+    private var demand = MenuDemand()
+    private lazy var timeline = ActivityTimeline(defaults: .standard)
+    private lazy var pressure = MemoryPressureMonitor()
+    private var screenAsleep = false
+    private var macAsleep = false
     private var graphics: MenuBarGraphics?
     private var appearanceObserver: NSKeyValueObservation?
     private var motion = MeterMotion()
@@ -20,6 +26,8 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDelega
     private let options = NSMenu()
 #if !APP_STORE
     private let updates = UpdateCenter()
+    private var backgroundReader: ProcessReader?
+    private var backgroundScan: Task<Void, Never>?
     private let updateItem = NSMenuItem(title: "", action: #selector(showUpdates), keyEquivalent: "")
 #endif
 #if APP_STORE
@@ -50,11 +58,14 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDelega
         tips = CoffeePanel()
         coffee.target = self
 #endif
+        offerPreset = PresetWelcome.shouldOffer(in: .standard)
         options.delegate = self
+        pressure.onChange = { [weak self] in self?.dashboard?.update(pressure: $0) }
         settings.target = self
         login.target = self
         options.addItem(settings)
 #if !APP_STORE
+        timeline.recordsProcesses = preferences.recordProcessHistory
         updateItem.target = self
         options.addItem(updateItem)
         updates.onChange = { [weak self] in self?.refreshUpdates() }
@@ -85,9 +96,11 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDelega
             name: NSLocale.currentLocaleDidChangeNotification, object: nil)
 
         let events = NSWorkspace.shared.notificationCenter
-        events.addObserver(self, selector: #selector(pause), name: NSWorkspace.screensDidSleepNotification, object: nil)
-        events.addObserver(self, selector: #selector(resume), name: NSWorkspace.screensDidWakeNotification, object: nil)
-        events.addObserver(self, selector: #selector(closePanel), name: NSWorkspace.activeSpaceDidChangeNotification, object: nil)
+        for name in [NSWorkspace.screensDidSleepNotification, NSWorkspace.screensDidWakeNotification,
+                     NSWorkspace.willSleepNotification, NSWorkspace.didWakeNotification] {
+            events.addObserver(self, selector: #selector(powerChanged(_:)), name: name, object: nil)
+        }
+        events.addObserver(self, selector: #selector(spaceChanged), name: NSWorkspace.activeSpaceDidChangeNotification, object: nil)
         NotificationCenter.default.addObserver(self, selector: #selector(closePanel),
             name: NSApplication.didChangeScreenParametersNotification, object: nil)
         NotificationCenter.default.addObserver(self, selector: #selector(thermalChanged),
@@ -120,16 +133,37 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDelega
         }
     }
 
-    @objc private func pause() {
+    func applicationWillTerminate(_ notification: Notification) {
+        pause()
+    }
+
+    @objc private func powerChanged(_ notification: Notification) {
+        switch notification.name {
+        case NSWorkspace.screensDidSleepNotification: screenAsleep = true
+        case NSWorkspace.screensDidWakeNotification: screenAsleep = false
+        case NSWorkspace.willSleepNotification: macAsleep = true
+        case NSWorkspace.didWakeNotification: macAsleep = false
+        default: return
+        }
+        if screenAsleep || macAsleep { pause() } else { resume() }
+    }
+
+    private func pause() {
+        guard let timer else { return }
+        timer.cancel()
+        self.timer = nil
+#if !APP_STORE
+        cancelBackgroundScan()
+#endif
         closePanel()
         finishReaction?.cancel()
         finishReaction = nil
-        timer?.cancel()
-        timer = nil
+        demand = MenuDemand()
+        timeline.suspend()
         metrics.reset()
     }
 
-    @objc private func resume() {
+    private func resume() {
         guard timer == nil else { return }
         motion = MeterMotion()
         thermal = ProcessInfo.processInfo.thermalState
@@ -138,10 +172,11 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDelega
         source.setEventHandler { [weak self] in self?.sample() }
         timer = source
         previousRAM = metrics.ram()
+        timeline.record(ram: previousRAM, thermal: thermal)
 #if APP_STORE
         history.append(ram: previousRAM)
 #endif
-        render()
+        configureMenu()
         startIntervals()
         source.activate()
     }
@@ -150,6 +185,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDelega
         DispatchQueue.main.async {
             guard self.timer != nil else { return }
             self.thermal = ProcessInfo.processInfo.thermalState
+            self.timeline.record(thermal: self.thermal)
             self.render()
             self.dashboard?.update(thermal: self.thermal)
         }
@@ -159,32 +195,74 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDelega
     private func startIntervals() {
         guard let timer else { return }
         _ = metrics.cpu()
-#if APP_STORE
         schedule = SamplingSchedule(start: .now() + .milliseconds(650), intervals: preferences.intervals)
-#else
-        dashboard?.sampleProcesses()
-        schedule = SamplingSchedule(start: .now() + .milliseconds(650), intervals: preferences.intervals,
-                                    includeProcesses: dashboard != nil)
+#if !APP_STORE
+        configureProcessSampling()
 #endif
         timer.schedule(deadline: schedule.deadline)
     }
+
+#if !APP_STORE
+    private func cancelBackgroundScan() {
+        backgroundScan?.cancel()
+        backgroundScan = nil
+        backgroundReader = nil
+    }
+
+    private func configureProcessSampling() {
+        cancelBackgroundScan()
+        schedule.stopProcesses()
+        guard let timer else { return }
+        if let dashboard {
+            dashboard.sampleProcesses()
+            schedule.startProcesses(at: .now() + .milliseconds(650), every: preferences.intervals.processes)
+        } else if preferences.recordProcessHistory {
+            backgroundReader = ProcessReader(limits: ProcessLimits(), groupByApp: false)
+            // A short panel visit shouldn't trigger another full walk on close.
+            schedule.startProcesses(at: .now() + .seconds(15), every: 15)
+        }
+        timer.schedule(deadline: schedule.deadline, leeway: .milliseconds(150))
+    }
+
+    private func sampleProcesses() {
+        if let dashboard {
+            dashboard.sampleProcesses()
+            return
+        }
+        guard let reader = backgroundReader, backgroundScan == nil else { return }
+        backgroundScan = Task(priority: .utility) { [weak self] in
+            let result = await reader.sample()
+            // Actor identity distinguishes a new opt-in from a stale, cancelled request.
+            guard let self, !Task.isCancelled, self.backgroundReader === reader,
+                  self.timer != nil, self.dashboard == nil else { return }
+            self.backgroundScan = nil
+            if let result { self.recordLeaders(result) }
+        }
+    }
+
+    private func recordLeaders(_ ranking: ProcessRanking) {
+        guard preferences.recordProcessHistory, timer != nil else { return }
+        timeline.recordLeaders(cpu: ranking.leadingCPU, ram: ranking.leadingRAM, at: ranking.sampledAt)
+    }
+#endif
 
     private func sample() {
         guard let timer else { return }
         let due = schedule.due()
         defer { timer.schedule(deadline: schedule.deadline, leeway: .milliseconds(150)) }
 #if !APP_STORE
-        if due.processes { dashboard?.sampleProcesses() }
+        if due.processes { sampleProcesses() }
 #endif
         guard due.cpu || due.ram else { return }
         let newCPU = due.cpu ? metrics.cpu() : nil
         let newRAM = due.ram ? metrics.ram() : nil
+        timeline.record(cpu: newCPU, ram: newRAM, thermal: thermal)
         let cpu = newCPU ?? previousCPU
         if due.cpu && cpu == nil { schedule.retryFirstCPU() }
         let ram = newRAM ?? previousRAM
         let changed = cpu?.percent != previousCPU?.percent || ram?.percent != previousRAM?.percent
         var reaction: MeterReaction = []
-        if preferences.cpuStyle == .catEyes || preferences.ramStyle == .catEyes ||
+        if !preferences.onlyWhenNeeded, preferences.cpuStyle == .catEyes || preferences.ramStyle == .catEyes ||
             preferences.cpuStyle == .officeWorker || preferences.ramStyle == .officeWorker {
             reaction = motion.sample(preferences: preferences, oldCPU: previousCPU?.percent, cpu: cpu?.percent,
                                      oldRAM: previousRAM?.percent, ram: ram?.percent,
@@ -192,7 +270,9 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDelega
         }
         previousCPU = cpu
         previousRAM = ram
-        if changed {
+        if due.cpu && preferences.onlyWhenNeeded && demand.observe(cpu: newCPU?.percent) {
+            configureMenu()
+        } else if changed {
             render(reaction)
         } else if !reaction.isEmpty {
             drawMeters(reaction)
@@ -206,7 +286,8 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDelega
     }
 
     private var menuBar: MenuBarFormat {
-        MenuBarFormat(language: language, compact: preferences.compactMenuBar, labels: thermalLabels)
+        MenuBarFormat(language: language, compact: preferences.compactMenuBar, labels: thermalLabels,
+                      showCPU: preferences.showCPU, showRAM: preferences.showRAM, showThermal: preferences.showThermal)
     }
 
     private func drawMeters(_ reaction: MeterReaction = []) {
@@ -259,18 +340,22 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDelega
         privacy.title = language.text("Privacy Policy", "隱私政策", "隐私政策")
 #endif
         fonts = ReadingFonts(preferences.fonts)
-        let font = fonts.menuLatin
         thermalLabels = preferences.personality.labels(in: language, custom: preferences.customThermal)
-        graphics = MenuBarGraphics(preferences: preferences, font: font)
+        configureMenu()
+    }
+
+    private func configureMenu() {
+        let font = fonts.menuLatin
+        graphics = MenuBarGraphics(preferences: preferences, font: font, expanded: demand.expanded)
         if let button = item.button {
             button.font = font
             button.title = ""
             button.image = nil
-            button.imagePosition = graphics == nil ? .noImage : (preferences.thermalIcon ? .imageOnly : .imageLeft)
+            button.imagePosition = graphics == nil ? .noImage : (graphics?.hasTitle == true ? .imageLeft : .imageOnly)
             button.imageScaling = .scaleNone
         }
         render()
-        if let button = item.button, let cell = button.cell, let layout = graphics, !layout.thermalIcon {
+        if let button = item.button, let cell = button.cell, let layout = graphics, layout.hasTitle {
             let bounds = button.bounds
             let gap = cell.titleRect(forBounds: bounds).minX - cell.imageRect(forBounds: bounds).maxX
             if (0...MenuBarFormat.itemGap).contains(gap), gap != layout.nativeGap {
@@ -321,6 +406,18 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDelega
 
     private func showDashboard() {
         guard timer != nil, let placement else { return }
+        if offerPreset {
+            offerPreset = false
+            PresetWelcome.dismiss(in: .standard)
+            let presets = PresetView(preferences: preferences) { [weak self] choice in
+                guard let self else { return }
+                self.closePanel()
+                if let choice { self.apply(choice) }
+                self.showDashboard()
+            }
+            present(MenuBarPanel(anchor: placement.anchor, screen: placement.screen, body: presets))
+            return
+        }
 #if APP_STORE
         let interval = preferences.intervals.cpu
 #else
@@ -329,18 +426,28 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDelega
         let view = DashboardPanel(anchor: placement.anchor, screen: placement.screen, options: options,
                                   language: language, thermal: thermal, labels: thermalLabels,
                                   processInterval: interval,
-                                  processLimits: preferences.processLimits, fonts: fonts) { [weak self] in
+                                  processLimits: preferences.processLimits, fonts: fonts,
+                                  groupByApp: preferences.groupByApp) { [weak self] in
             self?.showSettings()
         }
+        view.update(pressure: pressure.level)
+        view.makeHistoryView = { [timeline, language] cpu, back in
+            HistoryDetailView(cpu: cpu, language: language, timeline: timeline, onBack: back)
+        }
+        view.configurePlayground = { [timeline] playground in playground.timeline = timeline }
 #if APP_STORE
         view.update(history: history)
 #else
+        view.onProcessSample = { [weak self, weak view] ranking in
+            guard let self, let view, self.dashboard === view else { return }
+            self.recordLeaders(ranking)
+        }
         view.update(cpu: previousCPU, ram: previousRAM)
         (view.body as? DashboardView)?.showUpdateReminder(updates.record.status)
 #endif
         present(view)
 #if !APP_STORE
-        startIntervals()
+        configureProcessSampling()
 #endif
     }
 
@@ -400,26 +507,46 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDelega
         let old = preferences
         preferences = updated
         preferences.save(to: .standard)
+        if offerPreset {
+            offerPreset = false
+            PresetWelcome.dismiss(in: .standard)
+        }
+        if old.onlyWhenNeeded != updated.onlyWhenNeeded { demand = MenuDemand() }
         if old.language != updated.language || old.fonts != updated.fonts || old.compactMenuBar != updated.compactMenuBar ||
             old.cpuStyle != updated.cpuStyle || old.ramStyle != updated.ramStyle ||
+            old.showCPU != updated.showCPU || old.showRAM != updated.showRAM ||
+            old.showThermal != updated.showThermal || old.onlyWhenNeeded != updated.onlyWhenNeeded ||
             old.thermalIcon != updated.thermalIcon || old.personality != updated.personality ||
             old.customThermal != updated.customThermal || old.meterAccents != updated.meterAccents {
             localize()
             panel?.title = language.settings
         }
-        if old.intervals != updated.intervals { startIntervals() }
+#if !APP_STORE
+        if old.recordProcessHistory != updated.recordProcessHistory {
+            timeline.recordsProcesses = updated.recordProcessHistory
+            configureProcessSampling()
+        }
+#endif
+        if old.intervals.cpu != updated.intervals.cpu || old.intervals.ram != updated.intervals.ram {
+            startIntervals()
+        }
+    }
+
+    @objc private func spaceChanged() {
+        if dashboard?.pinned != true { closePanel() }
     }
 
     @objc private func closePanel() { panel?.close() }
 
     func windowWillClose(_ notification: Notification) {
         guard let closed = notification.object as? MenuBarPanel, panel === closed else { return }
-        if let dashboard {
-            dashboard.stopSampling()
-            schedule.stopProcesses()
-            timer?.schedule(deadline: schedule.deadline, leeway: .milliseconds(150))
-        }
         panel = nil
+        if let dashboard = closed as? DashboardPanel {
+            dashboard.stopSampling()
+#if !APP_STORE
+            configureProcessSampling()
+#endif
+        }
     }
 
     func menuNeedsUpdate(_ menu: NSMenu) {

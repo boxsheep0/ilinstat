@@ -81,3 +81,27 @@ import Testing
     clock.retryFirstCPU(at: start + .seconds(1))
     #expect(clock.deadline == start + .seconds(30))
 }
+
+@Test func historyAndForegroundSamplingLeaveMeterDeadlinesAlone() {
+    let start = DispatchTime.now()
+    var clock = SamplingSchedule(start: start, intervals: .init(cpu: 60, ram: 60, processes: 3))
+    _ = clock.due(at: start)
+    clock.startProcesses(at: start + .seconds(15), every: 15)
+    #expect(clock.deadline == start + .seconds(15))
+    let history = clock.due(at: start + .seconds(15))
+    #expect(history.processes && !history.cpu && !history.ram)
+    #expect(clock.deadline == start + .seconds(30))
+
+    let opening = start + .milliseconds(16650)
+    clock.startProcesses(at: opening, every: 3)
+    #expect(!clock.due(at: start + .milliseconds(16649)).processes)
+    #expect(clock.due(at: opening).processes)
+    #expect(clock.deadline == opening + .seconds(3))
+    let late = clock.due(at: opening + .seconds(22))
+    #expect(late.processes && !late.cpu && !late.ram)
+    #expect(clock.deadline == opening + .seconds(24))
+    clock.stopProcesses()
+    #expect(clock.deadline == start + .seconds(60))
+    let readings = clock.due(at: clock.deadline)
+    #expect(readings.cpu && readings.ram && !readings.processes)
+}

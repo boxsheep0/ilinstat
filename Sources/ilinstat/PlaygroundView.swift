@@ -11,6 +11,17 @@ final class PlaygroundView: NSView {
     private var ranking: ProcessRanking?
     private var sampling: Bool
     private var page: NSView?
+    var timeline: ActivityTimeline? {
+        didSet {
+            guard timeline != nil, tabs.segmentCount == 3 else { return }
+            let selected = tabs.selectedSegment
+            tabs.segmentCount = 4
+            tabs.controlSize = .regular
+            tabs.setLabel(language.text("Music", "八音盒"), forSegment: 2)
+            tabs.setLabel(language.text("Today", "今日戰績", "今日战绩"), forSegment: 3)
+            tabs.selectedSegment = selected
+        }
+    }
     override var isFlipped: Bool { true }
 
     #if APP_STORE
@@ -86,6 +97,9 @@ final class PlaygroundView: NSView {
             if let ranking { music.update(ram: ranking.ram) }
             #endif
             view = music
+        case 3:
+            guard let timeline else { return }
+            view = DailyReceiptView(language: language, timeline: timeline)
         default:
             let cafe = CafeView(language: language)
             cafe.update(thermal: thermal, ranking: ranking)
@@ -134,6 +148,7 @@ final class PlaygroundView: NSView {
     func stop() {
         (page as? CupView)?.stop()
         (page as? QuintetView)?.stop()
+        (page as? DailyReceiptView)?.stopSharing()
         page?.removeFromSuperview()
         page = nil
     }

@@ -1,8 +1,10 @@
 # Mac App Store build
 
-The Mac target uses the same version as the GitHub build and its own sandbox, `app.ilin.stat`. Only this target compiles the Apple tip menu. A tip is an optional consumable and grants no extra features.
+This target takes its version from the repository’s `Info.plist` and runs in its own sandbox as `app.ilin.stat`. A GitHub release does not upload a new build to Apple. Only this target compiles the Apple tip menu. A tip is an optional consumable and grants no extra features.
 
-The sandbox cannot enumerate the processes used in the GitHub rankings on our test Mac. This target omits the process sampler and keeps up to 60 recent CPU and memory readings in memory. The café, CPU guessing game and music box use those readings.
+On our test Mac the sandbox couldn't read other processes. This target omits the process sampler, rankings and process history. The café, CPU guessing game and music box use a rolling buffer of up to 60 whole-Mac readings per metric. Apple handles updates. Sparkle is excluded.
+
+Builds starting with 1.12.0 also include a 15-minute in-memory timeline, pressure when macOS reports it and a shareable daily receipt. Only daily counters, durations, peaks and transition flags persist for the receipt. These changes do not affect the 1.10.0 build submitted to Apple.
 
 ## Local development
 

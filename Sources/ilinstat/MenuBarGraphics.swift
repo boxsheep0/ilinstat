@@ -6,29 +6,39 @@ struct MenuBarGraphics {
     private let compact: Bool
     private let cpuMeter: UsageMeter
     private let ramMeter: UsageMeter
+    private let showCPU: Bool
+    private let showRAM: Bool
+    private let resting: Bool
     let thermalIcon: Bool
+    let hasTitle: Bool
     let accents: Bool
     private static let iconWidth: CGFloat = 19
     private static let height: CGFloat = 18
     private let labelsWidth: CGFloat
     var nativeGap: CGFloat
 
-    init?(preferences: Preferences, font: NSFont) {
-        guard preferences.cpuStyle != .percentage || preferences.ramStyle != .percentage
-                || preferences.thermalIcon else { return nil }
+    init?(preferences: Preferences, font: NSFont, expanded: Bool = false) {
+        let cpuStyle: UsageStyle = preferences.onlyWhenNeeded ? .percentage : preferences.cpuStyle
+        let ramStyle: UsageStyle = preferences.onlyWhenNeeded ? .percentage : preferences.ramStyle
+        resting = preferences.onlyWhenNeeded && !expanded
+        showCPU = preferences.showCPU
+        showRAM = preferences.showRAM
+        thermalIcon = preferences.showThermal && preferences.thermalIcon
+        hasTitle = preferences.showThermal && !thermalIcon && !resting
+        let hasMeters = (showCPU && cpuStyle != .percentage) || (showRAM && ramStyle != .percentage)
+        guard resting || hasMeters || thermalIcon else { return nil }
         self.font = font
         compact = preferences.compactMenuBar
-        cpuMeter = UsageMeter(preferences.cpuStyle, label: "CPU", font: font)
-        ramMeter = UsageMeter(preferences.ramStyle, label: "RAM", font: font)
-        thermalIcon = preferences.thermalIcon
-        accents = preferences.meterAccents && (preferences.cpuStyle != .percentage || preferences.ramStyle != .percentage)
-        nativeGap = thermalIcon ? 0 : 2
+        cpuMeter = UsageMeter(cpuStyle, label: "CPU", font: font)
+        ramMeter = UsageMeter(ramStyle, label: "RAM", font: font)
+        accents = preferences.meterAccents && hasMeters
+        nativeGap = hasTitle ? 2 : 0
         // Ink already spells the metric, including when Compact is on.
         func labelWidth(_ label: String, _ style: UsageStyle) -> CGFloat {
             if preferences.compactMenuBar || style == .ink { return 0 }
             return ceil((label as NSString).size(withAttributes: [.font: font]).width) + MenuBarFormat.labelGap
         }
-        labelsWidth = labelWidth("CPU", preferences.cpuStyle) + labelWidth("RAM", preferences.ramStyle)
+        labelsWidth = (showCPU ? labelWidth("CPU", cpuStyle) : 0) + (showRAM ? labelWidth("RAM", ramStyle) : 0)
     }
 
     private func meterWidth(_ meter: UsageMeter, value: Int?) -> CGFloat {
@@ -41,10 +51,12 @@ struct MenuBarGraphics {
 
     func image(cpu: Int?, ram: Int?, thermal: ProcessInfo.ThermalState,
                reaction: MeterReaction = [], dark: Bool = false) -> NSImage {
-        let cpuWidth = meterWidth(cpuMeter, value: cpu)
-        let ramWidth = meterWidth(ramMeter, value: ram)
+        if resting { return Self.cat }
+        let cpuWidth = showCPU ? meterWidth(cpuMeter, value: cpu) : 0
+        let ramWidth = showRAM ? meterWidth(ramMeter, value: ram) : 0
+        let gaps = [showCPU, showRAM, thermalIcon || hasTitle].filter { $0 }.count - 1
         let width = labelsWidth + cpuWidth + ramWidth
-            + 2 * MenuBarFormat.itemGap + (thermalIcon ? Self.iconWidth : 0)
+            + CGFloat(gaps) * MenuBarFormat.itemGap + (thermalIcon ? Self.iconWidth : 0)
         let size = NSSize(width: width - nativeGap, height: Self.height)
         let reversed = accents && dark
         let image = NSImage(size: size, flipped: false) { _ in
@@ -63,14 +75,14 @@ struct MenuBarGraphics {
                 }
             }
             func draw(_ label: String, _ meter: UsageMeter, _ value: Int?, _ length: CGFloat, left: Bool) {
-                right -= MenuBarFormat.itemGap
+                if right < width || hasTitle { right -= MenuBarFormat.itemGap }
                 if meter.style == .percentage {
                     right = drawText(MenuBarFormat.percent(value), endingAt: right, dark: reversed)
                 } else {
                     right -= length
                     let frame = CGRect(x: right, y: 1, width: length, height: 16)
                     // One drop per pair, or on the lone eye in a mixed layout.
-                    let sweat = thermal == .critical && (!left || ramMeter.style != .catEyes)
+                    let sweat = thermal == .critical && (!left || !showRAM || ramMeter.style != .catEyes)
                     meter.draw(value, in: frame, context: context, left: left, sweat: sweat,
                                reacting: reaction.contains(left ? .cpu : .ram), accents: accents, dark: reversed)
                 }
@@ -78,13 +90,45 @@ struct MenuBarGraphics {
                     right = drawText(label, endingAt: right - MenuBarFormat.labelGap, dark: reversed)
                 }
             }
-            draw("RAM", ramMeter, ram, ramWidth, left: false)
-            draw("CPU", cpuMeter, cpu, cpuWidth, left: true)
+            if showRAM { draw("RAM", ramMeter, ram, ramWidth, left: false) }
+            if showCPU { draw("CPU", cpuMeter, cpu, cpuWidth, left: true) }
             return true
         }
         image.isTemplate = !accents
         return image
     }
+
+    // Resting cat, drawn once. Cutouts stay legible in light and dark menu bars.
+    private static let cat: NSImage = {
+        let image = NSImage(size: NSSize(width: 19, height: 18), flipped: false) { _ in
+            guard let c = NSGraphicsContext.current?.cgContext else { return false }
+            c.saveGState()
+            defer { c.restoreGState() }
+            c.beginTransparencyLayer(auxiliaryInfo: nil)
+            c.setFillColor(gray: 0, alpha: 1)
+            c.addEllipse(in: CGRect(x: 0, y: 1, width: 19, height: 13))
+            c.fillPath()
+            for x in [1.0, 18.0] {
+                c.move(to: CGPoint(x: x, y: 8))
+                c.addLine(to: CGPoint(x: x, y: 17))
+                c.addLine(to: CGPoint(x: 9.5, y: 11))
+                c.fillPath()
+            }
+            c.setBlendMode(.clear)
+            c.setLineCap(.round)
+            c.setLineWidth(1.5)
+            for x in [5.0, 14.0] {
+                c.move(to: CGPoint(x: x - 1.55, y: 8.5))
+                c.addQuadCurve(to: CGPoint(x: x + 1.55, y: 8.5), control: CGPoint(x: x, y: 6.5))
+                c.strokePath()
+            }
+            c.fillEllipse(in: CGRect(x: 8.5, y: 5.25, width: 2, height: 1.6))
+            c.endTransparencyLayer()
+            return true
+        }
+        image.isTemplate = true
+        return image
+    }()
 
     private func drawText(_ text: String, endingAt right: CGFloat, dark: Bool) -> CGFloat {
         let attributes: [NSAttributedString.Key: Any] = [

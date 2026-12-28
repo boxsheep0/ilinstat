@@ -9,13 +9,18 @@ struct MenuBarFormat {
     let language: AppLanguage
     let compact: Bool
     var labels: ThermalLabels? = nil
+    var showCPU = true
+    var showRAM = true
+    var showThermal = true
 
     func title(cpu: Int?, ram: Int?, thermal: ProcessInfo.ThermalState, graphics: MenuBarGraphics? = nil) -> String {
         let word = labels?[thermal] ?? language.thermalLabel(thermal)
-        if let graphics { return graphics.thermalIcon ? "" : word }
-        let cpuText = Self.percent(cpu)
-        let ramText = Self.percent(ram)
-        return compact ? "\(cpuText) \(ramText) \(word)" : "CPU \(cpuText) RAM \(ramText) \(word)"
+        if let graphics { return graphics.hasTitle ? word : "" }
+        var items: [String] = []
+        if showCPU { items.append((compact ? "" : "CPU ") + Self.percent(cpu)) }
+        if showRAM { items.append((compact ? "" : "RAM ") + Self.percent(ram)) }
+        if showThermal { items.append(word) }
+        return items.joined(separator: " ")
     }
 
     // Keep separators independent of the selected typeface, including monospaced fonts.
@@ -29,21 +34,24 @@ struct MenuBarFormat {
 
     @MainActor func attributedTitle(cpu: Int?, ram: Int?, thermal: ProcessInfo.ThermalState,
                                     graphics: MenuBarGraphics?, fonts: ReadingFonts) -> NSAttributedString {
-        guard graphics?.thermalIcon != true else { return NSAttributedString(string: "") }
+        guard graphics?.hasTitle != false else { return NSAttributedString(string: "") }
         let result = NSMutableAttributedString()
         if graphics == nil {
             let attributes: [NSAttributedString.Key: Any] = [.font: fonts.menuLatin]
-            for (label, value) in [("CPU", cpu), ("RAM", ram)] {
+            for (label, value, visible) in [("CPU", cpu, showCPU), ("RAM", ram, showRAM)] where visible {
+                if result.length != 0 { result.append(Self.itemSpace) }
                 if !compact {
                     result.append(NSAttributedString(string: label, attributes: attributes))
                     result.append(Self.labelSpace)
                 }
                 result.append(NSAttributedString(string: Self.percent(value), attributes: attributes))
-                result.append(Self.itemSpace)
             }
         }
-        result.append(fonts.attributed(labels?[thermal] ?? language.thermalLabel(thermal),
-                                       base: ReadingFonts.menuBase, maxHeight: 18))
+        if showThermal {
+            if result.length != 0 { result.append(Self.itemSpace) }
+            result.append(fonts.attributed(labels?[thermal] ?? language.thermalLabel(thermal),
+                                           base: ReadingFonts.menuBase, maxHeight: 18))
+        }
         return result
     }
 
