@@ -49,11 +49,11 @@ Right-click the readings or click **⋯** to toggle **Open at Login** or quit.
 
 Try **Office Worker** for CPU and **Overtime** for RAM. The worker naps through 20%, gets coffee at 21%, types at 41%, speeds up at 61%, blurs at 81% and flips the desk at 96%. Each lit window represents about 1/16 of RAM.
 
-**Ink** thickens the letters in your chosen font. **Cat Eyes** blink and break a sweat at critical heat. macOS **Reduce Motion** turns off blinks and brief reactions. Hover or use VoiceOver for the percentages and actual thermal state.
+**Ink** thickens the letters in your chosen font. **Cat Eyes** blink and break a sweat at critical heat. macOS **Reduce Motion** turns off blinks and brief reactions. Process groups then expand and collapse instantly. Hover or use VoiceOver for the percentages and actual thermal state.
 
 ## Understand the readings
 
-Click either ring to see the last 15 minutes, including peak usage, its time and thermal changes. The chart starts with your first readings. Gaps show missing observations, including display sleep. Use the back arrow to return. Pin the dashboard to keep it visible while you work.
+Each CPU and RAM ring on the dashboard has a small clock beside it. Click the ring or the clock to see the last 15 minutes of usage, peak times and thermal changes. The chart starts with your first readings. Gaps show missing observations, including display sleep. Use the back arrow to return. Pin the dashboard to keep it visible while you work.
 
 - **CPU** splits time into user, system and idle. All cores together count as 100%. The first ranking needs two samples.
 - **RAM** estimates app, wired and compressed memory, excluding the file cache. Individual processes are ranked by memory footprint, so the figures won’t add up to the total.

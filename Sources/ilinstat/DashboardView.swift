@@ -1,4 +1,6 @@
 import AppKit
+import CoreText
+import QuartzCore
 
 enum DashboardFormat {
     static func cpu(_ percent: Double) -> String {
@@ -52,8 +54,10 @@ final class DashboardView: NSView {
     private(set) var historyView: NSView?
     var makeHistoryView: ((Bool, @escaping () -> Void) -> NSView)? {
         didSet {
-            cpu.historyButton.isHidden = makeHistoryView == nil
-            ram.historyButton.isHidden = makeHistoryView == nil
+            for section in [cpu, ram] {
+                section.historyButton.isHidden = makeHistoryView == nil
+                section.historyCue.isHidden = makeHistoryView == nil
+            }
         }
     }
     override var isFlipped: Bool { true }
@@ -381,6 +385,16 @@ private class ReadingLabel: NSTextField {
                             range: NSRange(location: 0, length: value.length))
         attributedStringValue = value
     }
+
+    // AppKit lays text out from the top of the field. Centre the actual glyphs,
+    // including any fallback font, rather than the font's full line height.
+    func centerInk(at y: CGFloat) {
+        let line = CTLineCreateWithAttributedString(attributedStringValue)
+        let ink = CTLineGetBoundsWithOptions(line, .useGlyphPathBounds)
+        guard !ink.isEmpty else { return }
+        let top = (y - firstBaselineOffsetFromTop + ink.midY).rounded()
+        if frame.minY != top { setFrameOrigin(NSPoint(x: frame.minX, y: top)) }
+    }
 }
 
 private final class UsageSection: NSView {
@@ -388,8 +402,11 @@ private final class UsageSection: NSView {
 
     private let percent = ReadingLabel("–", font: .monospacedDigitSystemFont(ofSize: 16, weight: .semibold))
     private let detail = ReadingLabel("", font: .monospacedDigitSystemFont(ofSize: 12, weight: .regular))
+    private var capacityFont: NSFont?
     private let ring = BreakdownRing()
     let historyButton = NSButton(title: "", target: nil, action: nil)
+    let historyCue = NSImageView()
+    private static let headingCenter: CGFloat = 24
     private var pressureDot: NSImageView?
     private var pressureLabel: ReadingLabel?
     private let fonts: ReadingFonts
@@ -438,7 +455,16 @@ private final class UsageSection: NSView {
         percent.alignment = .center
         addSubview(percent)
         let history = language.text("15-minute \(title) history", "\(title) 最近 15 分鐘走勢", "\(title) 最近 15 分钟走势")
-        historyButton.frame = ring.frame
+        // One target for both the ring and its cue, including for VoiceOver.
+        historyCue.identifier = .init("historyCue")
+        historyCue.image = NSImage(systemSymbolName: "clock.arrow.circlepath", accessibilityDescription: nil)
+        historyCue.symbolConfiguration = .init(pointSize: 12, weight: .medium)
+        historyCue.contentTintColor = .secondaryLabelColor
+        historyCue.frame = NSRect(x: ring.frame.maxX - 10, y: ring.frame.maxY - 12, width: 16, height: 16)
+        historyCue.setAccessibilityElement(false)
+        historyCue.isHidden = true
+        addSubview(historyCue)
+        historyButton.frame = ring.frame.union(historyCue.frame)
         historyButton.identifier = .init("\(title)HistoryButton")
         historyButton.isBordered = false
         historyButton.isHidden = true
@@ -447,15 +473,18 @@ private final class UsageSection: NSView {
         addSubview(historyButton)
 
         let heading = ReadingLabel(title, font: .systemFont(ofSize: 17, weight: .semibold))
+        heading.identifier = .init("usageHeading")
         heading.frame = NSRect(x: 94, y: 12, width: title == "RAM" ? 44 : 62, height: 22)
         heading.show(title, fonts: fonts, fit: true)
+        heading.centerInk(at: Self.headingCenter)
         addSubview(heading)
         detail.alignment = .right
         detail.frame = NSRect(x: 260, y: 15, width: bounds.width - 274, height: 19)
         addSubview(detail)
         if title == "RAM" {
             let dot = NSImageView(image: NSImage(systemSymbolName: "circle.fill", accessibilityDescription: nil)!)
-            dot.frame = NSRect(x: 140, y: 20, width: 8, height: 8)
+            dot.identifier = .init("pressureDot")
+            dot.frame = NSRect(x: 140, y: Self.headingCenter - 4, width: 8, height: 8)
             dot.setAccessibilityElement(false)
             let field = ReadingLabel("", font: .systemFont(ofSize: 11, weight: .medium))
             field.identifier = .init("memoryPressure")
@@ -492,11 +521,7 @@ private final class UsageSection: NSView {
         for (index, row) in rows.enumerated() {
             row.frame = NSRect(x: 15, y: listTop + CGFloat(index) * rowHeight,
                                width: bounds.width - 30, height: rowHeight)
-            row.onExpand = { [weak self] path in
-                guard let self else { return }
-                expandedPath = expandedPath == path ? nil : path
-                displayRows()
-            }
+            row.onExpand = { [weak self] path in self?.toggleGroup(path) }
             addSubview(row)
         }
         status.frame = NSRect(x: 0, y: listTop + (listHeight / 2).rounded(.down) - 12, width: bounds.width, height: 22)
@@ -516,13 +541,24 @@ private final class UsageSection: NSView {
         pressureDot?.contentTintColor = pressure.color
         pressureLabel?.show(language.text("Pressure \(state.lowercased())", "壓力\(state)", "压力\(state)"),
                             fonts: fonts, fit: true)
+        pressureLabel?.centerInk(at: Self.headingCenter)
         pressureLabel?.setAccessibilityLabel("\(pressureTitle), \(state)")
         pressureLabel?.toolTip = pressure == .unknown ? hint : "\(pressureTitle), \(state)"
     }
 
     func update(percent value: Int, parts: [UInt64], total: UInt64, values text: [String], detail capacity: String = "") {
         percent.show("\(value)%", fonts: fonts, fit: true)
-        detail.show(capacity, fonts: fonts, fit: true)
+        if detail.stringValue != capacity {
+            detail.show(capacity, fonts: fonts, fit: true)
+            // Changing digits shouldn't move the line. Remeasure only if fitting
+            // a longer reading has changed the actual font size.
+            if !capacity.isEmpty, let face = detail.attributedStringValue.attribute(.font, at: 0,
+                                                                                  effectiveRange: nil) as? NSFont,
+               face != capacityFont {
+                capacityFont = face
+                detail.centerInk(at: Self.headingCenter)
+            }
+        }
         ring.fractions = parts.map { CGFloat($0) / CGFloat(total) }
         for (field, value) in zip(values, text) { field.show(value, fonts: fonts, fit: true) }
     }
@@ -534,10 +570,52 @@ private final class UsageSection: NSView {
         displayRows()
     }
 
+    private func toggleGroup(_ path: String?) {
+        guard let path else { return }
+        stopTransition()
+        expandedPath = expandedPath == path ? nil : path
+        displayRows()
+        guard !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion else { return }
+
+        // The new rows are immediately interactive. Animate only their presentation,
+        // so a live sample can update values without restarting the transition.
+        let slide = CABasicAnimation(keyPath: "transform.translation.x")
+        slide.fromValue = expandedPath == nil ? -12 : 12
+        slide.toValue = 0
+        slide.isAdditive = true
+        let fade = CABasicAnimation(keyPath: "opacity")
+        fade.fromValue = 0.2
+        fade.toValue = 1
+        let transition = CAAnimationGroup()
+        transition.duration = 0.18
+        transition.timingFunction = CAMediaTimingFunction(name: .easeOut)
+        slide.duration = transition.duration
+        fade.duration = transition.duration
+        transition.animations = [slide, fade]
+        for view in rankingViews where !view.isHidden {
+            view.wantsLayer = true
+            view.layer?.add(transition, forKey: "groupTransition")
+        }
+    }
+
+    private var rankingViews: [NSView] { rows + [children].compactMap { $0 } }
+
+    private func stopTransition() {
+        for view in rankingViews { view.layer?.removeAnimation(forKey: "groupTransition") }
+    }
+
+    override func viewDidHide() {
+        super.viewDidHide()
+        stopTransition()
+    }
+
     private func displayRows() {
         let expanded = current.first { $0.appPath == expandedPath && !$0.children.isEmpty }
         let visible = expanded.map { [$0] } ?? current
-        if expanded == nil { expandedPath = nil }
+        if expandedPath != nil, expanded == nil {
+            expandedPath = nil
+            stopTransition()
+        }
         status.isHidden = !visible.isEmpty
         if visible.isEmpty { status.show(noProcesses, fonts: fonts) }
         for (index, row) in rows.enumerated() {

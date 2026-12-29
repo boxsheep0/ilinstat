@@ -1,5 +1,6 @@
 #if !APP_STORE
 import AppKit
+import CoreText
 import Testing
 @testable import ilinstat
 
@@ -82,6 +83,32 @@ private func click(_ id: String, in view: NSView) throws {
 }
 
 @MainActor
+@Test func pressureAndHeadingAlignAcrossScriptsAndLatinFonts() throws {
+    _ = NSApplication.shared
+    for family in ["Avenir", "Avenir Next", "Futura"] {
+        let fonts = ReadingFonts(.init(latin: family))
+        for language in [AppLanguage.traditional, .english, .simplified] {
+            let view = DashboardView(options: NSMenu(), language: language, thermal: .nominal, fonts: fonts) {}
+            let ram = try #require(view.subviews.first { $0.accessibilityLabel() == "RAM" })
+            let heading = try #require(ram.subviews.first { $0.identifier?.rawValue == "usageHeading" } as? NSTextField)
+            let dot = try #require(ram.subviews.first { $0.identifier?.rawValue == "pressureDot" })
+            let pressure = try #require(ram.subviews.first { $0.identifier?.rawValue == "memoryPressure" } as? NSTextField)
+            #expect(heading.frame.maxX < dot.frame.minX && dot.frame.maxX < pressure.frame.minX)
+            for state in [MemoryPressure.normal, .critical] {
+                view.update(pressure: state)
+                for field in [heading, pressure] {
+                    // The text field's frame includes unused space above and below the glyphs.
+                    let line = CTLineCreateWithAttributedString(field.attributedStringValue)
+                    let baseline = field.frame.minY + field.firstBaselineOffsetFromTop
+                    let center = baseline - CTLineGetBoundsWithOptions(line, .useGlyphPathBounds).midY
+                    #expect(abs(center - dot.frame.midY) <= 1, "\(family) \(field.stringValue)")
+                }
+            }
+        }
+    }
+}
+
+@MainActor
 @Test func pinAndPauseKeepLiveReadingsAndResumeAtLatestResult() throws {
     _ = NSApplication.shared
     let screen = try #require(NSScreen.main)
@@ -143,6 +170,34 @@ private func click(_ id: String, in view: NSView) throws {
 }
 
 @MainActor
+@Test func rapidGroupTogglesKeepTheOtherRankingLive() throws {
+    _ = NSApplication.shared
+    let view = DashboardView(options: NSMenu(), language: .english, thermal: .nominal) {}
+    let cpu = try #require(view.subviews.first { $0.accessibilityLabel() == "CPU" })
+    let ram = try #require(view.subviews.first { $0.accessibilityLabel() == "RAM" })
+    func sample(_ name: String) {
+        let child = ProcessReading(pid: 1, name: name, value: 1)
+        let main = ProcessReading(pid: 2, name: "Main", value: 2)
+        let app = ProcessReading(pid: 2, name: "Editor", value: 3, appPath: "/Applications/Editor.app",
+                                 children: [main, child])
+        view.update(processes: .init(cpu: [main, child], ram: [main, child], groupedCPU: [app], groupedRAM: [app]))
+    }
+    func names(_ section: NSView) -> [String] {
+        visible(section).compactMap { ($0 as? NSTextField)?.stringValue }
+    }
+    sample("First")
+    try click("toggleGroup", in: ram)
+    try click("toggleGroup", in: cpu)
+    try click("toggleGroup", in: cpu)
+    sample("Second")
+    #expect(!names(cpu).contains("Second"))
+    #expect(names(ram).contains("Second") && !names(ram).contains("First"))
+    try click("toggleGroup", in: cpu)
+    try click("toggleGroup", in: ram)
+    #expect(names(cpu).contains("Second") && !names(ram).contains("Second"))
+}
+
+@MainActor
 @Test func usageRingsOpenCorrectPageAndRestoreTheDashboard() throws {
     _ = NSApplication.shared
     let view = DashboardView(options: NSMenu(), language: .simplified, thermal: .nominal) {}
@@ -154,6 +209,15 @@ private func click(_ id: String, in view: NSView) throws {
         return NSView(frame: NSRect(x: 0, y: 0, width: 392, height: 348))
     }
     for ring in ["CPUHistoryButton", "RAMHistoryButton"] {
+        let button = try #require(visible(view).first { $0.identifier?.rawValue == ring } as? NSButton)
+        let section = try #require(button.superview)
+        let cue = try #require(section.subviews.first { $0.identifier?.rawValue == "historyCue" } as? NSImageView)
+        #expect(!cue.isHidden && cue.image != nil && !cue.isAccessibilityElement())
+        #expect(button.frame.contains(cue.frame))
+        for frame in [button.frame, cue.frame] {
+            let point = section.convert(NSPoint(x: frame.midX, y: frame.midY), to: view)
+            #expect(section.hitTest(point) === button)
+        }
         try click(ring, in: view)
         #expect(view.historyView?.frame.height == 348 && view.frame.height == 348)
         back?()
